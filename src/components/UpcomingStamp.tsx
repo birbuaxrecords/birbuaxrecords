@@ -1,4 +1,5 @@
 import Image from "next/image";
+import { MatebWordmark } from "@/components/MatebWordmark";
 import { Reveal } from "@/components/Reveal";
 
 /** Round postmark: text on a circle, turns slowly (still for reduced motion). */
@@ -40,7 +41,7 @@ export function UpcomingStamp() {
     <section
       id="upcoming"
       aria-labelledby="upcoming-title"
-      className="relative overflow-hidden border-b border-line bg-bg px-5 py-24 md:px-8 md:py-36"
+      className="relative overflow-hidden border-b border-line bg-bg px-5 pb-32 pt-24 md:px-8 md:pb-52 md:pt-36"
     >
       {/* Warm light behind the stamp, picked from the artwork */}
       <div
@@ -57,17 +58,12 @@ export function UpcomingStamp() {
           <p className="mb-4 text-[10px] font-light uppercase tracking-[0.34em] text-white/50">
             Upcoming signal
           </p>
-          <h2
-            id="upcoming-title"
-            className="text-[clamp(2.4rem,6vw,4.75rem)] font-extrabold leading-[1] tracking-tight text-white"
-          >
-            A new voice
-            <br />
-            <span className="text-white/45">is on its way.</span>
+          <h2 id="upcoming-title" className="relative">
+            <span className="sr-only">Mäteb</span>
+            <MatebWordmark className="mx-auto h-auto w-[min(86vw,520px)] md:mx-0 md:-ml-3 md:w-[min(100%,540px)]" />
           </h2>
-          <p className="mx-auto mt-6 max-w-md text-base leading-relaxed text-ink-muted md:mx-0">
-            Mäteb, an upcoming release from Birbaux Records. Stamped, sealed and
-            arriving soon.
+          <p className="mt-6 text-[clamp(1.35rem,2.6vw,2rem)] font-bold leading-tight tracking-tight text-white">
+            A new voice is on its way.
           </p>
           <p className="mt-8 inline-flex items-center gap-3 rounded-full border border-white/25 px-5 py-2.5 text-[11px] uppercase tracking-[0.28em] text-white/80">
             <span
@@ -83,7 +79,7 @@ export function UpcomingStamp() {
             <div className="rotate-[-2.5deg] motion-safe:transition-transform motion-safe:duration-700 motion-safe:ease-out motion-safe:group-hover:rotate-0">
               <Image
                 src="/images/mateb-stamp.webp"
-                alt="Mäteb poster styled as a postage stamp: a singer in a red turban and patterned jacket poses over an ornate red carpet among woven baskets, with Harar Beer, Birbaux Records, a films studio and Disruptor Pictures logos and a 21+ mark below"
+                alt="Mäteb poster styled as a postage stamp: a performer in a red turban and patterned jacket poses over an ornate red carpet among woven baskets, with Harar Beer, Birbaux Records, a film studio and Disruptor Pictures logos and a 21+ mark below"
                 width={1100}
                 height={1467}
                 sizes="(min-width: 768px) 420px, 78vw"
