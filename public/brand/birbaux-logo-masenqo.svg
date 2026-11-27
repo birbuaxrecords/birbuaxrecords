@@ -1,0 +1,109 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" width="240" height="240" fill="none" role="img" aria-labelledby="title desc">
+  <title id="title">Birbaux Records - Masenqo mark</title>
+  <desc id="desc">Birbaux logo as a masenqo: diamond resonator, string, then brand mark. Transparent background.</desc>
+
+  <style><![CDATA[
+    .string {
+      stroke: #ffffff;
+      stroke-width: 2.2;
+      stroke-linecap: round;
+      fill: none;
+      stroke-dasharray: 180;
+      stroke-dashoffset: 180;
+      animation:
+        draw-string 0.7s cubic-bezier(0.22, 1, 0.36, 1) 0.35s forwards,
+        vibrate 0.12s ease-in-out 1.15s 10,
+        settle-string 0.4s ease 2.4s forwards;
+      transform-origin: 120px 120px;
+    }
+    .resonator {
+      stroke: #ffffff;
+      stroke-width: 2;
+      fill: rgba(255, 255, 255, 0);
+      stroke-linejoin: round;
+      stroke-dasharray: 520;
+      stroke-dashoffset: 520;
+      animation:
+        draw-body 0.9s cubic-bezier(0.22, 1, 0.36, 1) forwards,
+        fill-body 0.5s ease 2.35s forwards;
+    }
+    .bridge {
+      stroke: #ffffff;
+      stroke-width: 2;
+      stroke-linecap: round;
+      fill: none;
+      stroke-dasharray: 90;
+      stroke-dashoffset: 90;
+      animation: draw-bridge 0.55s cubic-bezier(0.22, 1, 0.36, 1) 0.85s forwards;
+    }
+    .peg {
+      fill: #ffffff;
+      opacity: 0;
+      animation: peg-in 0.35s ease 1.05s forwards;
+    }
+    .ring {
+      stroke: rgba(255, 255, 255, 0.45);
+      stroke-width: 1;
+      fill: none;
+      opacity: 0;
+      transform-origin: 120px 128px;
+      animation: ring-out 1.4s ease-out 1.2s infinite;
+    }
+    .ring-2 { animation-delay: 1.55s; }
+    .ring-3 { animation-delay: 1.9s; }
+    .mark {
+      fill: #ffffff;
+      opacity: 1;
+      transform-origin: 120px 120px;
+    }
+    .build {
+      opacity: 1;
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      .mark {
+        opacity: 0;
+        animation: mark-in 0.7s cubic-bezier(0.22, 1, 0.36, 1) 2.45s forwards;
+      }
+      .build {
+        animation: hide-build 0.45s ease 2.55s forwards;
+      }
+    }
+    @keyframes draw-body { to { stroke-dashoffset: 0; } }
+    @keyframes fill-body { to { fill: rgba(255, 255, 255, 0.06); } }
+    @keyframes draw-string { to { stroke-dashoffset: 0; } }
+    @keyframes draw-bridge { to { stroke-dashoffset: 0; } }
+    @keyframes peg-in { to { opacity: 1; } }
+    @keyframes vibrate {
+      0%, 100% { transform: translateX(0); }
+      25% { transform: translateX(-1.4px); }
+      75% { transform: translateX(1.4px); }
+    }
+    @keyframes settle-string { to { opacity: 0; } }
+    @keyframes ring-out {
+      0% { opacity: 0.55; transform: scale(0.35); }
+      100% { opacity: 0; transform: scale(1.35); }
+    }
+    @keyframes mark-in {
+      from { opacity: 0; transform: scale(0.92); }
+      to { opacity: 1; transform: scale(1); }
+    }
+    @keyframes hide-build { to { opacity: 0; } }
+  ]]></style>
+
+  <!-- No background fill = transparent -->
+
+  <g class="build">
+    <polygon class="resonator" points="120,28 208,120 120,212 32,120" />
+    <line class="string" x1="120" y1="34" x2="120" y2="206" />
+    <path class="bridge" d="M78 148 L120 88 L162 148" />
+    <circle class="peg" cx="120" cy="40" r="3.5" />
+    <circle class="ring" cx="120" cy="128" r="54" />
+    <circle class="ring ring-2" cx="120" cy="128" r="54" />
+    <circle class="ring ring-3" cx="120" cy="128" r="54" />
+  </g>
+
+  <g class="mark" transform="translate(24,24) scale(0.332)">
+    <path d="M311.69,0l259.1,259.8c10.31,13.32,10.8,31.4.81,45.04-8.07,11.03-28.4,29.6-39.08,40.75-71.94,75.13-148.48,146.03-220.79,220.83-12.23,9.97-29.5,10.21-42.58,1.73-78.43-82.67-164.23-158.86-241.83-242.25-18.89-20.3-39.15-36.45-18.89-66.1L267.53,0v138.41l-90.45,108.27c-7.75,17.78,20.74,40.37,35.09,26.6l76.75-91.5,80.62,94.1c13.04,8.37,39.85-14.86,30.27-30.27l-88.12-105.5V0Z"/>
+  </g>
+</svg>
