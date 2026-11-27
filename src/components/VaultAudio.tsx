@@ -33,8 +33,17 @@ export function vaultTrackSrc(): string {
 /** Starting volume (0–1): the slider opens at about a quarter. */
 export const DEFAULT_VOLUME = 0.25;
 
+const activeFades = new WeakMap<HTMLAudioElement, () => void>();
+
+/** Stop any running fade without touching the volume (the user took over). */
+function stopFade(audio: HTMLAudioElement) {
+  activeFades.get(audio)?.();
+  activeFades.delete(audio);
+}
+
 /** Ramp volume to target; returns a cancel fn. */
 function fadeTo(audio: HTMLAudioElement, target: number, ms = 1400) {
+  stopFade(audio);
   let raf = 0;
   const from = audio.volume;
   const t0 = performance.now();
@@ -44,6 +53,7 @@ function fadeTo(audio: HTMLAudioElement, target: number, ms = 1400) {
     if (u < 1) raf = requestAnimationFrame(step);
   };
   raf = requestAnimationFrame(step);
+  activeFades.set(audio, () => cancelAnimationFrame(raf));
   return () => {
     cancelAnimationFrame(raf);
     audio.volume = target;
@@ -119,27 +129,36 @@ export function VaultAudioProvider({ children }: { children: ReactNode }) {
           if (gain) gain.gain.value = level;
         },
       });
-      const GESTURES = ["pointerup", "touchend", "click", "keydown"] as const;
+      const GESTURES = ["touchend", "click", "keydown"] as const;
       const build = () => {
-        // Must run inside a user gesture, otherwise the context stays
-        // suspended and the element would be silent.
-        if (ctx) return;
+        // Must run inside a real activation event (touchend / click / key),
+        // otherwise the context stays suspended and the element is silent.
         const Ctor: typeof AudioContext | undefined =
           window.AudioContext ??
           (window as unknown as { webkitAudioContext?: typeof AudioContext })
             .webkitAudioContext;
         if (!Ctor) return;
         try {
-          ctx = new Ctor();
-          gain = ctx.createGain();
-          gain.gain.value = level;
-          ctx.createMediaElementSource(audio).connect(gain);
-          gain.connect(ctx.destination);
-          void ctx.resume();
-          GESTURES.forEach((ev) => window.removeEventListener(ev, build, true));
+          if (!ctx) {
+            ctx = new Ctor();
+            gain = ctx.createGain();
+            gain.gain.value = level;
+            ctx.createMediaElementSource(audio).connect(gain);
+            gain.connect(ctx.destination);
+            ctx.addEventListener("statechange", () => {
+              if (ctx && ctx.state === "suspended") void ctx.resume();
+            });
+          }
+          // Keep trying on every gesture until the context is really running.
+          void ctx.resume().then(() => {
+            if (ctx?.state === "running") {
+              GESTURES.forEach((ev) =>
+                window.removeEventListener(ev, build, true),
+              );
+            }
+          });
         } catch {
-          ctx = null;
-          gain = null;
+          /* leave the element on its normal output */
         }
       };
       GESTURES.forEach((ev) => window.addEventListener(ev, build, true));
@@ -287,6 +306,7 @@ export function VaultAudioProvider({ children }: { children: ReactNode }) {
     setVolume(level);
     setMuted(isMuted);
     if (audio) {
+      stopFade(audio);
       audio.muted = isMuted;
       audio.volume = level === 0 ? 0 : level;
     }
