@@ -51,29 +51,29 @@ export function SiteFooter() {
         </a>
 
         <div className="relative w-full">
-          <div className="grid w-full grid-cols-1 items-center gap-3 rounded-[12px] border border-[#333333] px-5 py-3.5 text-center text-[11px] font-bold leading-none text-white sm:grid-cols-[1fr_auto_1fr] sm:gap-6 sm:px-8 sm:py-[15px] sm:text-left md:px-10 md:py-[18px] md:text-[12px] lg:text-[13px]">
+          <div className="grid w-full grid-cols-1 items-center gap-1 rounded-[12px] border border-[#333333] px-5 py-6 text-center text-[11px] font-bold leading-none text-white sm:grid-cols-[1fr_auto_1fr] sm:gap-6 sm:px-8 sm:py-[15px] sm:text-left md:px-10 md:py-[18px] md:text-[12px] lg:text-[13px]">
             <a
               href="https://buildupaddis.com"
               target="_blank"
               rel="noreferrer"
-              className="justify-self-center whitespace-nowrap transition-opacity hover:opacity-60 sm:justify-self-start"
+              className="justify-self-center whitespace-nowrap py-3 text-[14px] transition-opacity hover:opacity-60 sm:justify-self-start sm:py-0 sm:text-[inherit]"
             >
               Powered By BuildUp Addis
             </a>
 
-            <nav className="flex items-center justify-center gap-6 md:gap-9 lg:gap-10">
+            <nav className="flex flex-col items-center justify-center sm:flex-row sm:gap-6 md:gap-9 lg:gap-10">
               {footerNav.map((item) => (
                 <Link
                   key={item.href}
                   href={item.href}
-                  className="whitespace-nowrap transition-opacity hover:opacity-60"
+                  className="whitespace-nowrap py-3 text-[14px] transition-opacity hover:opacity-60 sm:py-0 sm:text-[inherit]"
                 >
                   {item.label}
                 </Link>
               ))}
             </nav>
 
-            <span className="justify-self-center whitespace-nowrap sm:justify-self-end">
+            <span className="justify-self-center whitespace-nowrap py-3 text-[14px] text-white/60 sm:justify-self-end sm:py-0 sm:text-[inherit] sm:text-white">
               ©Birbaux Records
             </span>
           </div>
