@@ -74,12 +74,12 @@ export function ArchiveFrequency() {
   return (
     <section
       aria-label="Birbaux Records on YouTube"
-      className="relative overflow-hidden pt-10 pb-28 md:pt-14 md:pb-36"
+      className="relative overflow-hidden pt-24 pb-28 md:pt-40 md:pb-36"
     >
       <div className="mx-auto max-w-[1400px] px-5 md:px-8">
         {/* Header */}
         <Reveal>
-          <div className="mb-10 flex flex-col gap-6 md:mb-12 md:flex-row md:items-end md:justify-between">
+          <div className="mb-12 flex flex-col gap-6 md:mb-16 md:flex-row md:items-end md:justify-between">
             <div>
               <p className="mb-3 text-[10px] uppercase tracking-[0.3em] text-ink-muted">
                 YouTube · {youtubeChannel.label}
