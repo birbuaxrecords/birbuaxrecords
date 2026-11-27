@@ -5,7 +5,7 @@ import {
   motion,
   useReducedMotion,
 } from "motion/react";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useVaultAudio, vaultTrackSrc } from "@/components/VaultAudio";
 import { onIntroDone } from "@/lib/introSignal";
 
@@ -197,6 +197,58 @@ async function peaksFromAudio(url: string, count: number) {
   }
 }
 
+/** Background video that starts on its own, including iOS (muted attribute set in JS, retried on first touch for Low Power Mode). */
+function HeroVideo({ className, src }: { className: string; src: string }) {
+  const ref = useRef<HTMLVideoElement | null>(null);
+
+  useEffect(() => {
+    const v = ref.current;
+    if (!v) return;
+    v.muted = true;
+    v.defaultMuted = true;
+    v.setAttribute("muted", "");
+    v.setAttribute("playsinline", "");
+    v.setAttribute("webkit-playsinline", "");
+
+    const GESTURES = ["touchstart", "touchend", "pointerdown", "click", "keydown"] as const;
+    const off = () => {
+      GESTURES.forEach((ev) => window.removeEventListener(ev, tryPlay));
+      document.removeEventListener("visibilitychange", tryPlay);
+      v.removeEventListener("canplay", tryPlay);
+    };
+    function tryPlay() {
+      if (!v || v.offsetParent === null) return; // hidden breakpoint copy
+      v.muted = true;
+      v.play().then(off, () => undefined);
+    }
+
+    GESTURES.forEach((ev) =>
+      window.addEventListener(ev, tryPlay, { passive: true }),
+    );
+    document.addEventListener("visibilitychange", tryPlay);
+    v.addEventListener("canplay", tryPlay);
+    tryPlay();
+    return off;
+  }, []);
+
+  return (
+    <video
+      ref={ref}
+      className={className}
+      autoPlay
+      muted
+      loop
+      playsInline
+      disablePictureInPicture
+      controls={false}
+      poster="/images/hero-still.jpg"
+      preload="auto"
+    >
+      <source src={src} type="video/mp4" />
+    </video>
+  );
+}
+
 export function Hero() {
   const reduce = useReducedMotion();
   const {
@@ -251,28 +303,14 @@ export function Hero() {
     >
       {/* Master video */}
       <div className="absolute inset-0">
-        <video
+        <HeroVideo
           className="hero-video-grade hidden h-full w-full scale-[1.02] object-cover object-[center_42%] md:block"
-          autoPlay
-          muted
-          loop
-          playsInline
-          poster="/images/hero-still.jpg"
-          preload="auto"
-        >
-          <source src="/video/hero.mp4" type="video/mp4" />
-        </video>
-        <video
+          src="/video/hero.mp4"
+        />
+        <HeroVideo
           className="hero-video-grade h-full w-full scale-[1.02] object-cover object-[center_40%] md:hidden"
-          autoPlay
-          muted
-          loop
-          playsInline
-          poster="/images/hero-still.jpg"
-          preload="auto"
-        >
-          <source src="/video/hero-mobile.mp4" type="video/mp4" />
-        </video>
+          src="/video/hero-mobile.mp4"
+        />
 
         {/* CRT scan + film grain */}
         <div className="scanlines opacity-35" />

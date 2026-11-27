@@ -541,3 +541,13 @@ body {
     transform: scaleY(1);
   }
 }
+
+/* Never show the native play overlay on the hero background video (iOS). */
+video::-webkit-media-controls,
+video::-webkit-media-controls-start-playback-button,
+video::-webkit-media-controls-overlay-play-button,
+video::-webkit-media-controls-panel {
+  display: none !important;
+  -webkit-appearance: none;
+  opacity: 0;
+}
