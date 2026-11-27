@@ -4,7 +4,6 @@ import {
   motion,
   useReducedMotion,
   useScroll,
-  useSpring,
   useTransform,
 } from "motion/react";
 import Image from "next/image";
@@ -33,13 +32,10 @@ function ArtistCard({
     offset: ["start 0.95", "center 0.5"],
   });
   // The record slides out of the sleeve and turns as you scroll.
-  const slide = useSpring(
-    useTransform(
-      scrollYProgress,
-      [0, 1],
-      reduce ? ["32%", "32%"] : ["6%", "34%"],
-    ),
-    { stiffness: 50, damping: 22 },
+  const slide = useTransform(
+    scrollYProgress,
+    [0, 1],
+    reduce ? ["32%", "32%"] : ["6%", "34%"],
   );
   const turn = useTransform(
     scrollYProgress,
@@ -54,18 +50,18 @@ function ArtistCard({
     >
       <div
         ref={ref}
-        className="relative mr-[14%] aspect-square transition-transform duration-500 ease-out group-hover:-translate-y-2"
+        className="relative mr-[14%] aspect-square transition-transform duration-500 ease-out will-change-transform group-hover:-translate-y-2"
       >
         {/* Vinyl, tucked behind the sleeve */}
         <motion.div
           aria-hidden
           style={{ x: slide }}
-          className="absolute left-[12%] top-[6%] z-0 h-[88%] w-[88%]"
+          className="absolute left-[12%] top-[6%] z-0 h-[88%] w-[88%] will-change-transform [backface-visibility:hidden]"
         >
           <div className="h-full w-full transition-transform duration-700 ease-out group-hover:translate-x-[8%]">
             <motion.div
               style={{ rotate: turn }}
-              className="relative h-full w-full rounded-full border border-white/15 bg-[repeating-radial-gradient(circle,#161616_0,#161616_2px,#262626_3px,#262626_4px)] shadow-[0_14px_44px_rgba(0,0,0,0.7)]"
+              className="relative h-full w-full will-change-transform rounded-full border border-white/15 bg-[repeating-radial-gradient(circle,#161616_0,#161616_2px,#262626_3px,#262626_4px)] shadow-[0_14px_44px_rgba(0,0,0,0.7)]"
             >
               <div className="absolute inset-0 rounded-full bg-[conic-gradient(from_0deg,transparent_0,rgba(255,255,255,0.16)_8%,transparent_22%,transparent_50%,rgba(255,255,255,0.16)_58%,transparent_72%)]" />
               <div className="absolute left-1/2 top-1/2 h-[36%] w-[36%] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-full border border-white/30">
@@ -150,13 +146,10 @@ export function ArtistSpotlight() {
     target: ref,
     offset: ["start end", "end start"],
   });
-  const watermarkY = useSpring(
-    useTransform(scrollYProgress, [0, 1], reduce ? [0, 0] : [60, -60]),
-    { stiffness: 30, damping: 28 },
-  );
-  const rightY = useSpring(
-    useTransform(scrollYProgress, [0, 1], reduce ? [0, 0] : [50, -50]),
-    { stiffness: 40, damping: 26 },
+  const watermarkY = useTransform(
+    scrollYProgress,
+    [0, 1],
+    reduce ? [0, 0] : [40, -40],
   );
 
   return (
@@ -169,7 +162,7 @@ export function ArtistSpotlight() {
       <motion.p
         aria-hidden
         style={{ y: watermarkY }}
-        className="intro-hurme pointer-events-none absolute left-1/2 top-[52%] z-0 -translate-x-1/2 -translate-y-1/2 select-none whitespace-nowrap text-[clamp(7rem,26vw,22rem)] font-bold tracking-tighter text-white/[0.035]"
+        className="intro-hurme pointer-events-none absolute left-1/2 top-[52%] z-0 -translate-x-1/2 -translate-y-1/2 select-none will-change-transform whitespace-nowrap text-[clamp(7rem,26vw,22rem)] font-bold tracking-tighter text-white/[0.035]"
       >
         VAULT
       </motion.p>
@@ -194,13 +187,7 @@ export function ArtistSpotlight() {
         <div className="grid gap-20 md:grid-cols-2 md:gap-16">
           {artists.map((artist, i) => (
             <Reveal key={artist.slug} delay={i * 0.1} className={i % 2 ? "md:mt-24" : undefined}>
-              {i % 2 ? (
-                <motion.div style={{ y: rightY }}>
-                  <ArtistCard artist={artist} index={i} />
-                </motion.div>
-              ) : (
-                <ArtistCard artist={artist} index={i} />
-              )}
+              <ArtistCard artist={artist} index={i} />
             </Reveal>
           ))}
         </div>
