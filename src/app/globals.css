@@ -551,3 +551,17 @@ video::-webkit-media-controls-panel {
   -webkit-appearance: none;
   opacity: 0;
 }
+
+@keyframes postmark-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.postmark-spin {
+  animation: postmark-spin 28s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .postmark-spin {
+    animation: none;
+  }
+}
