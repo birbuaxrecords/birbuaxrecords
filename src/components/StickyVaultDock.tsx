@@ -5,10 +5,8 @@ import { useEffect, useState } from "react";
 import { useVaultAudio } from "@/components/VaultAudio";
 
 export function StickyVaultDock() {
-  const { playing, volume, muted, toggle, setVolumeLevel, wake } =
-    useVaultAudio();
+  const { playing, volume, muted, toggle, toggleMute, wake } = useVaultAudio();
   const [visible, setVisible] = useState(false);
-  const level = muted ? 0 : volume;
 
   useEffect(() => {
     const onScroll = () => {
@@ -32,50 +30,38 @@ export function StickyVaultDock() {
           exit={{ opacity: 0, y: 12 }}
           transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
         >
-          <div
-            className="relative h-24 w-10 cursor-ns-resize touch-none select-none"
-            onPointerDown={(e) => {
-              e.currentTarget.setPointerCapture(e.pointerId);
-              const rect = e.currentTarget.getBoundingClientRect();
-              // Top = full volume, bottom = mute
-              const next = 1 - (e.clientY - rect.top) / rect.height;
-              setVolumeLevel(Math.min(1, Math.max(0, next)));
+          <button
+            type="button"
+            onClick={() => {
+              toggleMute();
+              wake();
             }}
-            onPointerMove={(e) => {
-              if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
-              const rect = e.currentTarget.getBoundingClientRect();
-              const next = 1 - (e.clientY - rect.top) / rect.height;
-              setVolumeLevel(Math.min(1, Math.max(0, next)));
-            }}
-            onPointerUp={wake}
-            onClick={wake}
-            onTouchEnd={wake}
-            role="slider"
-            aria-label="Volume"
-            aria-orientation="vertical"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={Math.round(level * 100)}
-            tabIndex={0}
-            onKeyDown={(e) => {
-              if (e.key === "ArrowUp" || e.key === "ArrowRight") {
-                setVolumeLevel(Math.min(1, volume + 0.05), false);
-              }
-              if (e.key === "ArrowDown" || e.key === "ArrowLeft") {
-                setVolumeLevel(Math.max(0, volume - 0.05));
-              }
-            }}
+            className="flex h-10 w-10 items-center justify-center border border-white/40 text-white transition hover:bg-white hover:text-bg"
+            aria-label={muted || volume === 0 ? "Unmute" : "Mute"}
+            aria-pressed={muted || volume === 0}
           >
-            <div className="absolute left-1/2 top-0 bottom-0 w-px -translate-x-1/2 bg-white/25" />
-            <div
-              className="absolute bottom-0 left-1/2 w-px -translate-x-1/2 bg-white"
-              style={{ height: `${level * 100}%` }}
-            />
-            <span
-              className="absolute left-1/2 h-2 w-2 -translate-x-1/2 rounded-full bg-white"
-              style={{ bottom: `calc(${level * 100}% - 4px)` }}
-            />
-          </div>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden>
+              <path
+                d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5H4z"
+                fill="currentColor"
+              />
+              {muted || volume === 0 ? (
+                <path
+                  d="M16 9.5l5 5M21 9.5l-5 5"
+                  stroke="currentColor"
+                  strokeWidth="1.75"
+                  strokeLinecap="round"
+                />
+              ) : (
+                <path
+                  d="M15.5 9a4 4 0 010 6M18 6.5a7.5 7.5 0 010 11"
+                  stroke="currentColor"
+                  strokeWidth="1.75"
+                  strokeLinecap="round"
+                />
+              )}
+            </svg>
+          </button>
 
           <button
             type="button"

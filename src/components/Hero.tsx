@@ -258,7 +258,6 @@ export function Hero() {
     volume,
     muted,
     seek,
-    setVolumeLevel,
     toggleMute,
     beginScrub,
     endScrub,
@@ -295,7 +294,6 @@ export function Hero() {
   }, [requestAutoplay]);
 
   const currentSec = playhead * (duration || 0);
-  const volLevel = muted ? 0 : volume;
 
   return (
     <section
@@ -422,49 +420,19 @@ export function Hero() {
           />
         </div>
 
-        <div className="flex w-full max-w-md items-center gap-3">
+        <div className="flex w-full max-w-md items-center justify-start">
           <button
             type="button"
-            onClick={toggleMute}
-            className="shrink-0 text-[10px] uppercase tracking-[0.28em] text-white/45 transition-colors hover:text-white"
+            onClick={() => {
+              toggleMute();
+              wake();
+            }}
+            className="shrink-0 py-2 text-[10px] uppercase tracking-[0.28em] text-white/60 transition-colors hover:text-white"
             aria-label={muted || volume === 0 ? "Unmute" : "Mute"}
+            aria-pressed={muted || volume === 0}
           >
-            {muted || volume === 0 ? "Mute" : "Vol"}
+            {muted || volume === 0 ? "Sound off" : "Sound on"}
           </button>
-          <div
-            className="relative h-5 max-w-[140px] flex-1 cursor-ew-resize touch-none select-none"
-            onPointerDown={(e) => {
-              e.currentTarget.setPointerCapture(e.pointerId);
-              const rect = e.currentTarget.getBoundingClientRect();
-              setVolumeLevel((e.clientX - rect.left) / rect.width);
-            }}
-            onPointerMove={(e) => {
-              if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
-              const rect = e.currentTarget.getBoundingClientRect();
-              setVolumeLevel(
-                Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width)),
-              );
-            }}
-            onPointerUp={wake}
-            onClick={wake}
-            onTouchEnd={wake}
-            role="slider"
-            aria-label="Volume"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={Math.round(volLevel * 100)}
-            tabIndex={0}
-          >
-            <div className="absolute inset-x-0 top-1/2 h-px -translate-y-1/2 bg-white/20" />
-            <div
-              className="absolute left-0 top-1/2 h-px -translate-y-1/2 bg-white/80"
-              style={{ width: `${volLevel * 100}%` }}
-            />
-            <span
-              className="absolute top-1/2 h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white"
-              style={{ left: `${volLevel * 100}%` }}
-            />
-          </div>
         </div>
       </motion.div>
     </section>
