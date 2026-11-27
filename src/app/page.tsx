@@ -23,10 +23,10 @@ export default function HomePage() {
       <GoldenLegends />
       <SignalManifesto />
       <OneStep />
+      <ArtistSpotlight />
       <ArchiveFrequency />
       <EmpowerStrip />
       <GondarCourt />
-      <ArtistSpotlight />
       <FounderStrip />
       <DemoCTA />
       <StickyVaultDock />
