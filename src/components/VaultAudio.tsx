@@ -102,6 +102,55 @@ export function VaultAudioProvider({ children }: { children: ReactNode }) {
     audio.volume = DEFAULT_VOLUME;
     audioRef.current = audio;
 
+    // iOS Safari ignores HTMLMediaElement.volume (read-only, always 1), so the
+    // volume slider does nothing there. Detect that and route the element
+    // through a Web Audio GainNode, exposing the same `volume` property.
+    let teardownGain: (() => void) | undefined;
+    audio.volume = 0.5;
+    if (Math.abs(audio.volume - 0.5) > 0.01) {
+      let level = DEFAULT_VOLUME;
+      let gain: GainNode | null = null;
+      let ctx: AudioContext | null = null;
+      Object.defineProperty(audio, "volume", {
+        configurable: true,
+        get: () => level,
+        set: (v: number) => {
+          level = Math.min(1, Math.max(0, Number(v) || 0));
+          if (gain) gain.gain.value = level;
+        },
+      });
+      const GESTURES = ["pointerup", "touchend", "click", "keydown"] as const;
+      const build = () => {
+        // Must run inside a user gesture, otherwise the context stays
+        // suspended and the element would be silent.
+        if (ctx) return;
+        const Ctor: typeof AudioContext | undefined =
+          window.AudioContext ??
+          (window as unknown as { webkitAudioContext?: typeof AudioContext })
+            .webkitAudioContext;
+        if (!Ctor) return;
+        try {
+          ctx = new Ctor();
+          gain = ctx.createGain();
+          gain.gain.value = level;
+          ctx.createMediaElementSource(audio).connect(gain);
+          gain.connect(ctx.destination);
+          void ctx.resume();
+          GESTURES.forEach((ev) => window.removeEventListener(ev, build, true));
+        } catch {
+          ctx = null;
+          gain = null;
+        }
+      };
+      GESTURES.forEach((ev) => window.addEventListener(ev, build, true));
+      teardownGain = () => {
+        GESTURES.forEach((ev) => window.removeEventListener(ev, build, true));
+        void ctx?.close().catch(() => undefined);
+      };
+    } else {
+      audio.volume = DEFAULT_VOLUME;
+    }
+
     const onMeta = () => setDuration(audio.duration || 0);
     const onTime = () => {
       if (scrubbingRef.current || !audio.duration) return;
@@ -116,6 +165,7 @@ export function VaultAudioProvider({ children }: { children: ReactNode }) {
     audio.addEventListener("pause", onPause);
 
     return () => {
+      teardownGain?.();
       audio.pause();
       audio.removeEventListener("loadedmetadata", onMeta);
       audio.removeEventListener("timeupdate", onTime);
