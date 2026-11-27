@@ -41,7 +41,7 @@ export function UpcomingStamp() {
     <section
       id="upcoming"
       aria-labelledby="upcoming-title"
-      className="relative overflow-hidden border-b border-line bg-bg px-5 pb-32 pt-24 md:px-8 md:pb-52 md:pt-36"
+      className="relative overflow-hidden bg-bg px-5 pb-16 pt-24 md:px-8 md:pb-24 md:pt-36"
     >
       {/* Warm light behind the stamp, picked from the artwork */}
       <div

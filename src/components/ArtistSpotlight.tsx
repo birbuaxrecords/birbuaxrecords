@@ -156,7 +156,7 @@ export function ArtistSpotlight() {
     <section
       ref={ref}
       id="featured-artists"
-      className="relative overflow-hidden border-y border-line bg-bg py-28 md:py-44"
+      className="relative overflow-hidden border-b border-line bg-bg pb-28 pt-16 md:pb-44 md:pt-24"
     >
       {/* Ghost word behind the cards */}
       <motion.p
