@@ -32,7 +32,7 @@ export function StickyVaultDock() {
           transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
         >
           <div
-            className="relative h-16 w-6 cursor-ns-resize touch-none select-none"
+            className="relative h-24 w-10 cursor-ns-resize touch-none select-none"
             onPointerDown={(e) => {
               e.currentTarget.setPointerCapture(e.pointerId);
               const rect = e.currentTarget.getBoundingClientRect();
