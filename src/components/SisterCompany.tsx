@@ -1,4 +1,5 @@
 import Image from "next/image";
+import { ArrowUpRight } from "@/components/ArrowUpRight";
 import { Reveal } from "@/components/Reveal";
 import { sisterCompany } from "@/data/site";
 
@@ -79,7 +80,7 @@ export function SisterCompany() {
                 className="inline-flex w-fit items-center gap-3 rounded-md bg-white px-5 py-3 text-sm font-medium text-black transition group-hover:bg-neutral-200"
               >
                 Visit Disruptor Pictures
-                <span aria-hidden>↗</span>
+                <ArrowUpRight className="h-4 w-4" />
                 <span className="sr-only"> (opens in a new tab)</span>
               </span>
             </span>

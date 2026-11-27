@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Image from "next/image";
+import { ArrowUpRight } from "@/components/ArrowUpRight";
 import { ContactForm } from "@/components/ContactForm";
 import { CopyButton } from "@/components/CopyButton";
 import { Reveal } from "@/components/Reveal";
@@ -75,7 +76,7 @@ export default function ContactPage() {
                   rel="noreferrer"
                   className="mt-4 inline-flex items-center gap-2 text-sm text-ink-muted transition hover:text-ink"
                 >
-                  Open in Maps <span aria-hidden>↗</span>
+                  Open in Maps <ArrowUpRight />
                 </a>
               </li>
 
@@ -123,7 +124,7 @@ export default function ContactPage() {
                   rel="noreferrer"
                   className="text-ink-muted transition hover:text-ink"
                 >
-                  Instagram <span aria-hidden>↗</span>
+                  Instagram <ArrowUpRight />
                   <span className="sr-only"> (opens in a new tab)</span>
                 </a>
                 <a
@@ -132,7 +133,7 @@ export default function ContactPage() {
                   rel="noreferrer"
                   className="text-ink-muted transition hover:text-ink"
                 >
-                  YouTube <span aria-hidden>↗</span>
+                  YouTube <ArrowUpRight />
                   <span className="sr-only"> (opens in a new tab)</span>
                 </a>
               </li>
