@@ -264,6 +264,7 @@ export function Hero() {
     endScrub,
     toggle,
     requestAutoplay,
+    wake,
   } = useVaultAudio();
 
   const [wave, setWave] = useState(() => fallbackWave(BAR_COUNT));
@@ -444,6 +445,9 @@ export function Hero() {
                 Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width)),
               );
             }}
+            onPointerUp={wake}
+            onClick={wake}
+            onTouchEnd={wake}
             role="slider"
             aria-label="Volume"
             aria-valuemin={0}

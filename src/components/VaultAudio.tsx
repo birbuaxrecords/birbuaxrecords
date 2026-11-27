@@ -81,6 +81,8 @@ type VaultAudioValue = {
   soundLocked: boolean;
   /** Turn the sound on (call inside a click/tap/key handler). */
   unlockSound: () => void;
+  /** Called from a volume control's tap: start/unmute the track if it is not playing (unless the visitor paused it). */
+  wake: () => void;
   /** Pause for a video etc.; nothing restarts the music until resume(). */
   suspend: () => void;
   /** Lift a suspend; plays again only if it was playing (or was due to start). */
@@ -95,6 +97,8 @@ export function VaultAudioProvider({ children }: { children: ReactNode }) {
   const volumeBeforeMute = useRef(DEFAULT_VOLUME);
   /** Set while a video is playing: { was } = should it resume afterwards. */
   const suspended = useRef<{ was: boolean } | null>(null);
+  /** The visitor pressed pause; volume taps must not restart the track. */
+  const userPaused = useRef(false);
 
   const [playing, setPlaying] = useState(false);
   const [volume, setVolume] = useState(DEFAULT_VOLUME);
@@ -263,11 +267,13 @@ export function VaultAudioProvider({ children }: { children: ReactNode }) {
       suspended.current.was = true;
       return;
     }
+    userPaused.current = false;
     audio.muted = muted;
     void audio.play().catch(() => setPlaying(false));
   }, [muted]);
 
   const pause = useCallback(() => {
+    userPaused.current = true;
     audioRef.current?.pause();
   }, []);
 
@@ -310,6 +316,22 @@ export function VaultAudioProvider({ children }: { children: ReactNode }) {
       audio.muted = isMuted;
       audio.volume = level === 0 ? 0 : level;
     }
+  }, []);
+
+  const wake = useCallback(() => {
+    const audio = audioRef.current;
+    if (!audio || userPaused.current) return;
+    if (suspended.current) {
+      suspended.current.was = true;
+      return;
+    }
+    if (lockedRef.current) {
+      lockedRef.current = false;
+      setSoundLocked(false);
+      setMuted(false);
+      audio.muted = false;
+    }
+    if (audio.paused) void audio.play().catch(() => undefined);
   }, []);
 
   const toggleMute = useCallback(() => {
@@ -426,6 +448,7 @@ export function VaultAudioProvider({ children }: { children: ReactNode }) {
       toggle,
       seek,
       setVolumeLevel,
+      wake,
       toggleMute,
       beginScrub,
       endScrub,
@@ -454,6 +477,7 @@ export function VaultAudioProvider({ children }: { children: ReactNode }) {
       toggleMute,
       unlockSound,
       volume,
+      wake,
     ],
   );
 

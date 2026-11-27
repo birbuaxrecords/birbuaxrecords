@@ -5,7 +5,8 @@ import { useEffect, useState } from "react";
 import { useVaultAudio } from "@/components/VaultAudio";
 
 export function StickyVaultDock() {
-  const { playing, volume, muted, toggle, setVolumeLevel } = useVaultAudio();
+  const { playing, volume, muted, toggle, setVolumeLevel, wake } =
+    useVaultAudio();
   const [visible, setVisible] = useState(false);
   const level = muted ? 0 : volume;
 
@@ -46,6 +47,9 @@ export function StickyVaultDock() {
               const next = 1 - (e.clientY - rect.top) / rect.height;
               setVolumeLevel(Math.min(1, Math.max(0, next)));
             }}
+            onPointerUp={wake}
+            onClick={wake}
+            onTouchEnd={wake}
             role="slider"
             aria-label="Volume"
             aria-orientation="vertical"
