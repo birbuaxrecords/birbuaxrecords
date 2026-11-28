@@ -178,12 +178,12 @@ export function SiteHeader() {
 
       {open ? (
         <div className="border-t border-line bg-bg px-5 py-8 md:hidden">
-          <nav className="flex flex-col gap-5">
+          <nav className="flex flex-col gap-3">
             {nav.map((item) => (
               <Link
                 key={item.href}
                 href={item.href}
-                className="font-display text-3xl font-bold tracking-tight"
+                className="py-1 text-xl font-medium tracking-tight text-white/90"
               >
                 {item.label}
               </Link>
