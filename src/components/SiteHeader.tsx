@@ -162,15 +162,18 @@ export function SiteHeader() {
           aria-expanded={open}
           aria-label="Menu"
           onClick={() => setOpen((v) => !v)}
-          className="relative z-10 flex h-10 w-10 items-center justify-center border border-line md:hidden"
+          className="relative z-10 flex h-11 w-11 items-center justify-center rounded-sm border border-white/60 bg-black/55 backdrop-blur-sm transition-colors active:bg-white/15 md:hidden"
         >
           <span className="sr-only">Menu</span>
-          <span className="flex w-4 flex-col gap-1.5">
+          <span aria-hidden className="flex w-5 flex-col gap-[5px]">
             <span
-              className={`h-px w-full bg-ink transition ${open ? "translate-y-[3.5px] rotate-45" : ""}`}
+              className={`h-0.5 w-full rounded-full bg-white transition ${open ? "translate-y-[7px] rotate-45" : ""}`}
             />
             <span
-              className={`h-px w-full bg-ink transition ${open ? "-translate-y-[3.5px] -rotate-45" : ""}`}
+              className={`h-0.5 w-full rounded-full bg-white transition ${open ? "opacity-0" : ""}`}
+            />
+            <span
+              className={`h-0.5 w-full rounded-full bg-white transition ${open ? "-translate-y-[7px] -rotate-45" : ""}`}
             />
           </span>
         </button>
