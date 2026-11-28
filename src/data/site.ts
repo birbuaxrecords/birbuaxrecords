@@ -149,6 +149,7 @@ export const youtubeVideos = [
 export const nav = [
   { href: "/", label: "Home" },
   { href: "/who-we-are", label: "Who We Are" },
+  { href: "/artists", label: "Artists" },
   { href: "/playlists", label: "Playlists" },
   { href: "/contact", label: "Contact" },
 ] as const;

@@ -16,12 +16,15 @@ const artists = featuredArtists;
 
 type Artist = FeaturedArtist;
 
-function ArtistCard({
+export function ArtistCard({
   artist: a,
   index: i,
+  headingLevel: Heading = "h3",
 }: {
   artist: Artist;
   index: number;
+  /** "h3" under a section heading (home), "h2" directly under the page h1. */
+  headingLevel?: "h2" | "h3";
 }) {
   const reduce = useReducedMotion();
   const ref = useRef<HTMLDivElement>(null);
@@ -92,7 +95,7 @@ function ArtistCard({
             className="absolute inset-0 bg-gradient-to-t from-black/45 via-transparent to-transparent"
           />
           <span className="absolute left-3 top-3 text-[11px] uppercase tracking-[0.2em] text-white">
-            0{i + 1}
+            {String(i + 1).padStart(2, "0")}
           </span>
           <span className="absolute bottom-3 left-3 right-3 flex items-end justify-between gap-3">
             <span className="text-[11px] uppercase tracking-[0.2em] text-white/80">
@@ -117,13 +120,13 @@ function ArtistCard({
 
       <div className="mt-8 flex items-end justify-between gap-4">
         <div className="min-w-0">
-          <h3 className="font-display text-2xl font-extrabold leading-none tracking-tight md:text-3xl">
+          <Heading className="font-display text-2xl font-extrabold leading-none tracking-tight md:text-3xl">
             {a.first}
             <span className="text-transparent [-webkit-text-stroke:1px_var(--ink)]">
               {" "}
               {a.last}
             </span>
-          </h3>
+          </Heading>
           <p className="mt-3 text-sm text-ink-muted">
             {a.release}{" "}
             <span lang="am" className="ml-1 text-ink-muted/70">

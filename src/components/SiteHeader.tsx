@@ -128,7 +128,10 @@ export function SiteHeader() {
 
         <nav className="hidden items-center gap-8 md:flex lg:gap-14">
           {nav.map((item) => {
-            const active = pathname === item.href;
+            const active =
+              item.href === "/"
+                ? pathname === "/"
+                : pathname === item.href || pathname.startsWith(`${item.href}/`);
             return (
               <Link
                 key={item.href}
