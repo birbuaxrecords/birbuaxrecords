@@ -13,6 +13,7 @@ import {
   formatDay,
   safeUrl,
 } from "@/components/admin/ui";
+import { audioLabel } from "@/lib/demo-upload-client";
 import type { SubmissionCounts } from "@/lib/admin-types";
 import { requireAdmin } from "@/lib/auth";
 import { getSubmissionCounts, listSubmissionPage } from "@/lib/submissions";
@@ -71,7 +72,7 @@ function DemoRow({ s }: { s: Extract<Submission, { kind: "demo" }> }) {
           <p className="min-w-0 truncate">Sent by {s.fields.name}</p>
           {s.fields.audio ? (
             <span className="shrink-0 rounded border border-white/30 px-1.5 py-px text-xs font-semibold uppercase tracking-wide text-ink">
-              MP3
+              {audioLabel(s.fields.audio.pathname)}
               <span className="sr-only"> attached</span>
             </span>
           ) : null}

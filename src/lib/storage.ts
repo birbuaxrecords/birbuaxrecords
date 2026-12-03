@@ -6,6 +6,7 @@ import { createReadStream } from "node:fs";
 import { mkdir, readFile, readdir, rename, stat, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { Readable } from "node:stream";
+import { DEMO_AUDIO_EXTS, DEMO_AUDIO_FORMATS, type DemoAudioExt } from "@/lib/submission-types";
 
 /**
  * Minimal JSON object store used by submissions and users.
@@ -184,7 +185,10 @@ export class ObjectTooLargeError extends Error {
 }
 
 function localContentType(pathname: string): string {
-  if (pathname.endsWith(".mp3")) return "audio/mpeg";
+  const ext = pathname.slice(pathname.lastIndexOf(".") + 1);
+  if ((DEMO_AUDIO_EXTS as string[]).includes(ext)) {
+    return DEMO_AUDIO_FORMATS[ext as DemoAudioExt].serve;
+  }
   if (pathname.endsWith(".json")) return "application/json";
   return "application/octet-stream";
 }

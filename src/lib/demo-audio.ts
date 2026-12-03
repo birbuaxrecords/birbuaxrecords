@@ -1,14 +1,21 @@
 import "server-only";
 
-import { DEMO_AUDIO_PENDING_PREFIX } from "@/lib/submission-types";
+import {
+  DEMO_AUDIO_EXTS,
+  DEMO_AUDIO_FORMATS,
+  DEMO_AUDIO_PENDING_PREFIX,
+  type DemoAudioExt,
+} from "@/lib/submission-types";
+
+const EXT_ALTERNATION = DEMO_AUDIO_EXTS.join("|");
 
 /**
  * Pathname a client may ask a token for (before Blob adds its random suffix).
  * Strictly under demo-audio/pending/, so a client can never write users/ or
- * submissions/ objects.
+ * submissions/ objects. Extensions are lowercase and come from the contract.
  */
 export const UPLOAD_PATHNAME_RE = new RegExp(
-  `^${DEMO_AUDIO_PENDING_PREFIX}[0-9a-f]{32}\\.mp3$`,
+  `^${DEMO_AUDIO_PENDING_PREFIX}[0-9a-f]{32}\\.(${EXT_ALTERNATION})$`,
 );
 
 /**
@@ -16,20 +23,63 @@ export const UPLOAD_PATHNAME_RE = new RegExp(
  * both use exactly 32 lowercase hex characters and no random suffix, so a
  * single token can only ever write this one object (no overwrite).
  */
-export const PENDING_PATH_RE = new RegExp(
-  `^${DEMO_AUDIO_PENDING_PREFIX}[0-9a-f]{32}\\.mp3$`,
-);
+export const PENDING_PATH_RE = UPLOAD_PATHNAME_RE;
 
-export function isPendingAudioPath(value: unknown): value is string {
-  return typeof value === "string" && PENDING_PATH_RE.test(value);
+export function isDemoAudioExt(value: unknown): value is DemoAudioExt {
+  return typeof value === "string" && (DEMO_AUDIO_EXTS as string[]).includes(value);
 }
 
-export function finalAudioPath(submissionId: string): string {
-  return `demo-audio/${submissionId}.mp3`;
+/** Extension of a valid pending pathname, else null. */
+export function pendingAudioExt(value: unknown): DemoAudioExt | null {
+  if (typeof value !== "string" || !PENDING_PATH_RE.test(value)) return null;
+  const ext = value.slice(value.lastIndexOf(".") + 1);
+  return isDemoAudioExt(ext) ? ext : null;
+}
+
+export function isPendingAudioPath(value: unknown): value is string {
+  return pendingAudioExt(value) !== null;
+}
+
+export function finalAudioPath(submissionId: string, ext: DemoAudioExt): string {
+  return `demo-audio/${submissionId}.${ext}`;
+}
+
+/** Every possible final pathname for an id (id-derived, safe to delete blindly). */
+export function allFinalAudioPaths(submissionId: string): string[] {
+  return DEMO_AUDIO_EXTS.map((ext) => finalAudioPath(submissionId, ext));
+}
+
+/**
+ * Extension of a stored audio pathname when it exactly equals
+ * demo-audio/<id>.<ext> for an allowed ext, else null.
+ */
+export function finalAudioExt(submissionId: string, pathname: unknown): DemoAudioExt | null {
+  if (typeof pathname !== "string") return null;
+  return DEMO_AUDIO_EXTS.find((ext) => pathname === finalAudioPath(submissionId, ext)) ?? null;
+}
+
+/**
+ * Formats a browser or OS commonly reports as application/octet-stream. For
+ * these, the Blob token and the claim accept that type and rely on the magic
+ * byte check alone.
+ */
+const OCTET_STREAM_EXTS: readonly DemoAudioExt[] = ["flac", "aiff", "aif", "opus"];
+
+/** Content-Types a Blob token may allow for an extension. */
+export function uploadContentTypes(ext: DemoAudioExt): string[] {
+  const types: string[] = [...DEMO_AUDIO_FORMATS[ext].upload];
+  if (OCTET_STREAM_EXTS.includes(ext)) types.push("application/octet-stream");
+  return types;
+}
+
+/** True when a stored head Content-Type is acceptable for the extension. */
+export function isAllowedStoredType(ext: DemoAudioExt, contentType: string): boolean {
+  const type = contentType.split(";")[0].trim().toLowerCase();
+  return uploadContentTypes(ext).includes(type);
 }
 
 /** Keep letters, digits and a few safe punctuation marks; max 120 characters. */
-export function sanitizeAudioName(value: string): string {
+export function sanitizeAudioName(value: string, ext: DemoAudioExt): string {
   const cleaned = value
     .normalize("NFC")
     .replace(/[^\p{L}\p{N} ._()'&,+-]/gu, "")
@@ -37,7 +87,7 @@ export function sanitizeAudioName(value: string): string {
     .trim()
     .slice(0, 120)
     .trim();
-  return cleaned || "demo.mp3";
+  return cleaned || `demo.${ext}`;
 }
 
 const BITRATES: Record<string, number[]> = {
@@ -104,6 +154,87 @@ export async function verifyMp3(
   if (next === size) return true;
   if (next + 4 > size) return false;
   return mpegFrameLength(await read(next, 4)) !== null;
+}
+
+type ReadFn = (start: number, length: number) => Promise<Uint8Array>;
+
+const ascii = (b: Uint8Array, at: number, text: string): boolean =>
+  b.length >= at + text.length && [...text].every((c, i) => b[at + i] === c.charCodeAt(0));
+
+/**
+ * Size of an optional leading ID3v2 tag. 0 when absent, null when malformed or
+ * implausibly large.
+ */
+async function id3Length(read: ReadFn): Promise<number | null> {
+  const head = await read(0, 10);
+  if (!ascii(head, 0, "ID3")) return 0;
+  if (head.length < 10) return null;
+  if ((head[6] | head[7] | head[8] | head[9]) & 0x80) return null;
+  const tag = (head[6] << 21) | (head[7] << 14) | (head[8] << 7) | head[9];
+  if (tag > MAX_ID3_TAG_BYTES) return null;
+  return 10 + tag + (head[5] & 0x10 ? 10 : 0);
+}
+
+const MP4_BRANDS = ["M4A ", "M4B ", "mp42", "isom", "mp41", "iso2", "dash", "M4V "];
+
+async function isMp4(read: ReadFn): Promise<boolean> {
+  const b = await read(0, 12);
+  return b.length === 12 && ascii(b, 4, "ftyp") && MP4_BRANDS.some((brand) => ascii(b, 8, brand));
+}
+
+async function isAdtsOrMp4(size: number, read: ReadFn): Promise<boolean> {
+  const offset = await id3Length(read);
+  if (offset === null) return false;
+  if (offset === 0 && (await isMp4(read))) return true;
+  if (offset + 7 > size) return false;
+  const b = await read(offset, 7);
+  // 12-bit sync, layer bits 00, a valid sampling-frequency index.
+  return b.length === 7 && b[0] === 0xff && (b[1] & 0xf6) === 0xf0 && ((b[2] >> 2) & 15) < 13;
+}
+
+/**
+ * Magic-byte check for the declared extension, reading only the bytes needed.
+ * `read` returns up to `length` bytes at `start` (empty when past the end).
+ */
+export async function verifyAudio(
+  ext: DemoAudioExt,
+  size: number,
+  read: ReadFn,
+): Promise<boolean> {
+  switch (ext) {
+    case "mp3":
+      return verifyMp3(size, read);
+    case "m4a":
+      return isMp4(read);
+    case "aac":
+      return isAdtsOrMp4(size, read);
+    case "wav": {
+      const b = await read(0, 12);
+      return (
+        b.length === 12 &&
+        ascii(b, 8, "WAVE") &&
+        (ascii(b, 0, "RIFF") || ascii(b, 0, "RF64") || ascii(b, 0, "BW64"))
+      );
+    }
+    case "flac": {
+      const offset = await id3Length(read);
+      if (offset === null || offset + 4 > size) return false;
+      return ascii(await read(offset, 4), 0, "fLaC");
+    }
+    case "ogg":
+    case "opus": {
+      const b = await read(0, 36);
+      if (b.length < 5 || !ascii(b, 0, "OggS") || b[4] !== 0) return false;
+      // The first Ogg Opus page holds only the OpusHead packet, at offset 28.
+      if (ext === "opus" && !ascii(b, 28, "OpusHead")) return false;
+      return true;
+    }
+    case "aiff":
+    case "aif": {
+      const b = await read(0, 12);
+      return b.length === 12 && ascii(b, 0, "FORM") && (ascii(b, 8, "AIFF") || ascii(b, 8, "AIFC"));
+    }
+  }
 }
 
 /** True when a string has an unpaired UTF-16 surrogate. */

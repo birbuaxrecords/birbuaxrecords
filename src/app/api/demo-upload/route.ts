@@ -3,17 +3,15 @@ import {
   clientIp,
   createRateLimiter,
   crossOrigin,
-  UPLOAD_PATHNAME_RE,
+  pendingAudioExt,
+  uploadContentTypes,
 } from "@/lib/demo-audio";
 import { isLocalStorage } from "@/lib/storage";
-import {
-  DEMO_AUDIO_CONTENT_TYPES,
-  DEMO_AUDIO_MAX_BYTES,
-} from "@/lib/submission-types";
+import { DEMO_AUDIO_MAX_BYTES } from "@/lib/submission-types";
 
 const MAX_BODY_BYTES = 4 * 1024;
-const TOKEN_VALID_MS = 5 * 60 * 1000;
-const PENDING_TTL_DAYS = 2;
+const TOKEN_VALID_MS = 30 * 60 * 1000;
+const PENDING_TTL_DAYS = 1;
 const rateLimited = createRateLimiter(10, 10 * 60 * 1000);
 
 /** Reads the body as a stream and stops as soon as the limit is exceeded. */
@@ -39,7 +37,7 @@ function json(body: { ok: false; error: string }, status: number): Response {
   return Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
 }
 
-/** Token route for browser-direct MP3 uploads to the private Blob store. */
+/** Token route for browser-direct audio uploads to the private Blob store. */
 export async function POST(request: Request): Promise<Response> {
   if (isLocalStorage()) return json({ ok: false, error: "Not found." }, 404);
   if (crossOrigin(request)) {
@@ -71,11 +69,10 @@ export async function POST(request: Request): Promise<Response> {
       request,
       body,
       onBeforeGenerateToken: async (pathname) => {
-        if (typeof pathname !== "string" || !UPLOAD_PATHNAME_RE.test(pathname)) {
-          throw new Error("Pathname not allowed");
-        }
+        const ext = pendingAudioExt(pathname);
+        if (!ext) throw new Error("Pathname not allowed");
         return {
-          allowedContentTypes: [...DEMO_AUDIO_CONTENT_TYPES],
+          allowedContentTypes: uploadContentTypes(ext),
           maximumSizeInBytes: DEMO_AUDIO_MAX_BYTES,
           addRandomSuffix: false,
           allowOverwrite: false,

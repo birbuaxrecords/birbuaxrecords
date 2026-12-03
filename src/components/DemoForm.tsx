@@ -13,7 +13,9 @@ import {
   formatBytes,
   uploadDemoAudio,
 } from "@/lib/demo-upload-client";
-import type { DemoUploadMode } from "@/lib/submission-types";
+import { DEMO_AUDIO_EXTS, type DemoUploadMode } from "@/lib/submission-types";
+
+const AUDIO_ACCEPT = [...DEMO_AUDIO_EXTS.map((e) => `.${e}`), "audio/*"].join(",");
 
 const inputClass =
   "w-full rounded-md border border-white/50 bg-white/[0.04] px-4 py-3 text-base text-ink outline-none transition placeholder:text-white/55 hover:border-white/70 focus:border-white focus:bg-white/[0.07]";
@@ -89,7 +91,7 @@ type Mode = "link" | "upload";
 
 const modeOptions: { value: Mode; label: string }[] = [
   { value: "link", label: "Share a link" },
-  { value: "upload", label: "Upload an MP3" },
+  { value: "upload", label: "Upload a file" },
 ];
 
 const focusOutline =
@@ -155,7 +157,7 @@ function AudioPicker({
       onDrop={onDrop}
     >
       <p className="mb-2 block text-sm text-ink">
-        MP3 file{" "}
+        Audio file{" "}
         <span aria-hidden="true" className="text-ink-muted">
           *
         </span>
@@ -163,7 +165,7 @@ function AudioPicker({
       <input
         ref={inputRef}
         type="file"
-        accept=".mp3,audio/mpeg"
+        accept={AUDIO_ACCEPT}
         tabIndex={-1}
         aria-hidden="true"
         className="sr-only"
@@ -211,16 +213,16 @@ function AudioPicker({
           type="button"
           disabled={disabled}
           onClick={() => inputRef.current?.click()}
-          aria-label="Choose an MP3 file"
+          aria-label="Choose an audio file"
           aria-describedby={`${hintId} ${error ? errorId : ""}`.trim()}
           className={`flex w-full flex-col items-center justify-center gap-1 border-dashed px-4 py-8 text-center disabled:cursor-not-allowed disabled:opacity-50 hover:bg-white/[0.07] ${focusOutline} ${outer}`}
         >
           <span className="text-sm text-ink">
             <span className="inline sm:hidden pointer-coarse:sm:inline!">
-              Choose an MP3 file
+              Choose an audio file
             </span>
             <span className="hidden sm:inline pointer-coarse:sm:hidden!">
-              Drop your MP3 here or{" "}
+              Drop your audio file here or{" "}
               <span className="underline underline-offset-4">
                 choose a file
               </span>
@@ -241,11 +243,11 @@ function AudioPicker({
 }
 
 /**
- * Posts the demo to /api/submissions. The music is a link, an uploaded MP3,
- * or both. The MP3 is uploaded first and its pathname is sent with the form.
+ * Posts the demo to /api/submissions. The music is a link, an uploaded audio file,
+ * or both. The audio is uploaded first and its pathname is sent with the form.
  * If the server cannot take the submission (network failure, rate limit,
  * storage error) the visitor's email app is opened with the details filled
- * in instead. Email cannot carry the MP3, so in upload mode the visitor is
+ * in instead. Email cannot carry the audio file, so in upload mode the visitor is
  * asked to reply with a link.
  */
 export function DemoForm({ uploadMode }: { uploadMode: DemoUploadMode }) {
@@ -318,7 +320,7 @@ export function DemoForm({ uploadMode }: { uploadMode: DemoUploadMode }) {
 
     if (withAudio) {
       if (!file) {
-        setFileError(fileError || "Please choose an MP3 file.");
+        setFileError(fileError || "Please choose an audio file.");
         zoneRef.current?.focus();
         return;
       }
@@ -326,7 +328,7 @@ export function DemoForm({ uploadMode }: { uploadMode: DemoUploadMode }) {
         fields.audioPath = uploaded.current.pathname;
       } else {
         setUploadError(null);
-        setUploadNote("Uploading MP3");
+        setUploadNote("Uploading audio");
         setUploading(true);
         try {
           const pathname = await uploadDemoAudio(file, uploadMode, setProgress);
@@ -338,7 +340,7 @@ export function DemoForm({ uploadMode }: { uploadMode: DemoUploadMode }) {
           setUploadError(
             err instanceof DemoUploadError
               ? err.message
-              : "The MP3 could not be uploaded. Please try again.",
+              : "The audio file could not be uploaded. Please try again.",
           );
           return;
         } finally {
@@ -373,8 +375,8 @@ export function DemoForm({ uploadMode }: { uploadMode: DemoUploadMode }) {
       ];
       if (withAudio) {
         lines.push([
-          "Demo MP3",
-          `${file?.name ?? "MP3"} could not be attached to this email. Please reply with a link to the demo (SoundCloud, Google Drive, Dropbox or YouTube).`,
+          "Demo audio",
+          `${file?.name ?? "The audio file"} could not be attached to this email. Please reply with a link to the demo (SoundCloud, Google Drive, Dropbox or YouTube).`,
         ]);
       }
       const body = lines
@@ -484,7 +486,7 @@ export function DemoForm({ uploadMode }: { uploadMode: DemoUploadMode }) {
           <div>
             <div
               role="progressbar"
-              aria-label="MP3 upload progress"
+              aria-label="Audio upload progress"
               aria-valuemin={0}
               aria-valuemax={100}
               aria-valuenow={progress}
@@ -539,7 +541,7 @@ export function DemoForm({ uploadMode }: { uploadMode: DemoUploadMode }) {
             to={to}
             openedText={
               mode === "upload"
-                ? "Your email app should now be open with your demo details. Your MP3 could not be attached, so please add a link to it there and press send."
+                ? "Your email app should now be open with your demo details. Your audio file could not be attached, so please add a link to it there and press send."
                 : "Your email app should now be open with your demo details. Press send there to finish."
             }
           />

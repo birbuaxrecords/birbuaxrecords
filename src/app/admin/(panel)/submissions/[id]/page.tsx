@@ -14,6 +14,7 @@ import {
   safeTel,
   safeUrl,
 } from "@/components/admin/ui";
+import { audioLabel } from "@/lib/demo-upload-client";
 import { requireAdmin } from "@/lib/auth";
 import { getSubmission, isValidEmail } from "@/lib/submissions";
 import { adminAudioUrl, type Submission } from "@/lib/submission-types";
@@ -148,7 +149,7 @@ function DemoAudioCard({ s }: { s: Extract<Submission, { kind: "demo" }> }) {
           <span className="text-ink-muted"> · {formatSize(audio.size)}</span>
         </p>
         <a href={`${src}?download=1`} className={buttonClass}>
-          Download MP3
+          Download {audioLabel(audio.pathname)}
         </a>
       </div>
     </section>

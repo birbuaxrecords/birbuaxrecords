@@ -21,17 +21,16 @@ import {
   putJson,
 } from "@/lib/storage";
 import {
+  allFinalAudioPaths,
   finalAudioPath,
   hasLoneSurrogate,
-  isPendingAudioPath,
+  isAllowedStoredType,
+  pendingAudioExt,
   readFirstBytes,
   sanitizeAudioName,
-  verifyMp3,
+  verifyAudio,
 } from "@/lib/demo-audio";
-import {
-  DEMO_AUDIO_CONTENT_TYPES,
-  DEMO_AUDIO_MAX_BYTES,
-} from "@/lib/submission-types";
+import { DEMO_AUDIO_FORMATS, DEMO_AUDIO_MAX_BYTES } from "@/lib/submission-types";
 
 const ROOT = "submissions/";
 const ID_RE =
@@ -103,7 +102,7 @@ const LABELS: Record<string, string> = {
   message: "Message",
 };
 
-/** A pending MP3 the demo form uploaded and now asks the server to claim. */
+/** A pending audio file the demo form uploaded and now asks the server to claim. */
 export type DemoAudioUpload = { path: string; name: string };
 
 export type ValidationResult =
@@ -177,7 +176,8 @@ export function validateSubmission(req: unknown): ValidationResult {
     const rawName = raw.audioName;
     let audioUpload: DemoAudioUpload | undefined;
     if (rawPath !== undefined && rawPath !== "") {
-      if (!isPendingAudioPath(rawPath)) {
+      const ext = pendingAudioExt(rawPath);
+      if (!ext || typeof rawPath !== "string") {
         return { ok: false, error: "The uploaded file is not valid. Please upload it again." };
       }
       if (rawName !== undefined && typeof rawName !== "string") {
@@ -185,11 +185,11 @@ export function validateSubmission(req: unknown): ValidationResult {
       }
       audioUpload = {
         path: rawPath,
-        name: sanitizeAudioName(typeof rawName === "string" ? rawName : ""),
+        name: sanitizeAudioName(typeof rawName === "string" ? rawName : "", ext),
       };
     }
     if (v.link === undefined && !audioUpload) {
-      return { ok: false, error: "Add a demo link or upload an MP3." };
+      return { ok: false, error: "Add a demo link or upload an audio file." };
     }
     return { ok: true, kind, fields: v as unknown as DemoFields, audioUpload };
   }
@@ -284,20 +284,19 @@ export class DemoAudioError extends Error {
   }
 }
 
-const AUDIO_TYPES: readonly string[] = DEMO_AUDIO_CONTENT_TYPES;
-
 /** Check the pending object, then move it to its permanent private pathname. */
 async function claimAudio(
   upload: DemoAudioUpload,
   submissionId: string,
 ): Promise<NonNullable<DemoFields["audio"]>> {
+  const ext = pendingAudioExt(upload.path);
+  if (!ext) throw new DemoAudioError();
   const head = await headObject(upload.path);
   if (!head || head.size <= 0 || head.size > DEMO_AUDIO_MAX_BYTES) {
     throw new DemoAudioError();
   }
-  const type = head.contentType.split(";")[0].trim().toLowerCase();
-  if (!AUDIO_TYPES.includes(type)) throw new DemoAudioError();
-  const ok = await verifyMp3(head.size, async (start, length) => {
+  if (!isAllowedStoredType(ext, head.contentType)) throw new DemoAudioError();
+  const ok = await verifyAudio(ext, head.size, async (start, length) => {
     if (start >= head.size) return new Uint8Array(0);
     const part = await getStream(upload.path, {
       range: { start, end: Math.min(start + length, head.size) - 1 },
@@ -313,9 +312,9 @@ async function claimAudio(
     return readFirstBytes(part.stream, length);
   });
   if (!ok) throw new DemoAudioError();
-  const pathname = finalAudioPath(submissionId);
+  const pathname = finalAudioPath(submissionId, ext);
   try {
-    await moveObject(upload.path, pathname, { contentType: "audio/mpeg" });
+    await moveObject(upload.path, pathname, { contentType: DEMO_AUDIO_FORMATS[ext].serve });
   } catch (err) {
     if (err instanceof ObjectNotFoundError) throw new DemoAudioError();
     // Rename copies then deletes: a copy may exist at the fresh, unique final path.
@@ -474,10 +473,10 @@ export async function deleteSubmission(id: string): Promise<void> {
   const paths = objects
     .map((o) => o.pathname)
     .filter((p) => PATH_RE.exec(p)?.[1] === id);
-  // Remove the attached MP3 too. Its pathname is derived from the id, never
-  // taken from stored content.
-  // Always attempted, even when no JSON object was found (half-deleted state).
-  await deleteObjects([...paths, finalAudioPath(id)]);
+  // Remove the attached audio too. Every candidate pathname is derived from the
+  // id (one per allowed extension), never taken from stored content, so this is
+  // safe and also covers a half-deleted state. Missing objects are not an error.
+  await deleteObjects([...paths, ...allFinalAudioPaths(id)]);
 }
 
 /** Totals and "new" counts per kind, from pathnames only (no object reads). */

@@ -15,7 +15,7 @@ export const SUBMISSION_STATUSES: readonly SubmissionStatus[] = [
 
 /** An MP3 attached to a demo, stored privately. Never exposed to the public. */
 export type DemoAudio = {
-  pathname: string; // storage pathname after claim: "demo-audio/<submissionId>.mp3"
+  pathname: string; // storage pathname after claim: "demo-audio/<submissionId>.<ext>" (older demos: .mp3)
   size: number; // bytes
   name: string; // sanitized original file name, display only
 };
@@ -39,8 +39,32 @@ export type DemoFields = {
  * fields.audioName (the original file name). The server validates, checks the
  * stored object and moves it to "demo-audio/<submissionId>.mp3".
  */
-export const DEMO_AUDIO_MAX_BYTES = 30 * 1024 * 1024;
-export const DEMO_AUDIO_CONTENT_TYPES = ["audio/mpeg", "audio/mp3"] as const;
+export const DEMO_AUDIO_MAX_BYTES = 100 * 1024 * 1024;
+
+/**
+ * Accepted audio formats, keyed by file extension. The extension decides the
+ * stored pathname ("<32 hex>.<ext>" pending, "demo-audio/<id>.<ext>" final) and
+ * the Content-Type the admin stream sends (`serve`, chosen by the server, never
+ * echoed from the client). `upload` lists the Content-Types a browser may
+ * declare for the file. The server also verifies the file's magic bytes.
+ */
+export const DEMO_AUDIO_FORMATS = {
+  mp3: { label: "MP3", serve: "audio/mpeg", upload: ["audio/mpeg", "audio/mp3"] },
+  m4a: { label: "M4A", serve: "audio/mp4", upload: ["audio/mp4", "audio/x-m4a", "audio/m4a", "audio/aac"] },
+  aac: { label: "AAC", serve: "audio/aac", upload: ["audio/aac", "audio/x-aac", "audio/aacp"] },
+  wav: { label: "WAV", serve: "audio/wav", upload: ["audio/wav", "audio/x-wav", "audio/wave", "audio/vnd.wave"] },
+  flac: { label: "FLAC", serve: "audio/flac", upload: ["audio/flac", "audio/x-flac"] },
+  ogg: { label: "OGG", serve: "audio/ogg", upload: ["audio/ogg", "application/ogg"] },
+  opus: { label: "OPUS", serve: "audio/ogg", upload: ["audio/ogg", "audio/opus"] },
+  aiff: { label: "AIFF", serve: "audio/aiff", upload: ["audio/aiff", "audio/x-aiff"] },
+  aif: { label: "AIFF", serve: "audio/aiff", upload: ["audio/aiff", "audio/x-aiff"] },
+} as const;
+export type DemoAudioExt = keyof typeof DEMO_AUDIO_FORMATS;
+export const DEMO_AUDIO_EXTS = Object.keys(DEMO_AUDIO_FORMATS) as DemoAudioExt[];
+/** Every Content-Type any format may be uploaded with. */
+export const DEMO_AUDIO_CONTENT_TYPES: readonly string[] = [
+  ...new Set(Object.values(DEMO_AUDIO_FORMATS).flatMap((f) => [...f.upload])),
+];
 export const DEMO_AUDIO_PENDING_PREFIX = "demo-audio/pending/";
 /** Token route for Vercel Blob client uploads (production). */
 export const DEMO_UPLOAD_URL = "/api/demo-upload";

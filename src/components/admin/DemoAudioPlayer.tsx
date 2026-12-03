@@ -26,7 +26,7 @@ export function DemoAudioPlayer({
       </audio>
       {failed ? (
         <p role="alert" className="mt-2 text-sm text-red-200">
-          The audio could not be loaded. Use Download MP3 instead.
+          The audio could not be loaded. Use Download instead. Some browsers cannot play some formats, for example Safari with OGG, but the download still works.
         </p>
       ) : null}
     </div>

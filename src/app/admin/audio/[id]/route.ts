@@ -1,7 +1,8 @@
 import { requireAdmin } from "@/lib/auth";
-import { finalAudioPath, parseRange } from "@/lib/demo-audio";
+import { finalAudioExt, parseRange } from "@/lib/demo-audio";
 import { getStream } from "@/lib/storage";
 import { getSubmission, isValidSubmissionId } from "@/lib/submissions";
+import { DEMO_AUDIO_FORMATS, type DemoAudioExt } from "@/lib/submission-types";
 
 function notFound(): Response {
   return new Response("Not found", {
@@ -11,7 +12,7 @@ function notFound(): Response {
 }
 
 /** Safe ASCII fallback plus an RFC 5987 UTF-8 filename built from the artist name. */
-function contentDisposition(artist: string, attachment: boolean): string {
+function contentDisposition(artist: string, ext: DemoAudioExt, attachment: boolean): string {
   const kind = attachment ? "attachment" : "inline";
   try {
     const base = artist
@@ -22,15 +23,15 @@ function contentDisposition(artist: string, attachment: boolean): string {
       .trim()
       .slice(0, 80)
       .toWellFormed();
-    const utf8 = `${base || "demo"} - demo.mp3`;
-    const ascii = `${base.replace(/[^\x20-\x7e]/g, "").trim() || "demo"} - demo.mp3`;
+    const utf8 = `${base || "demo"} - demo.${ext}`;
+    const ascii = `${base.replace(/[^\x20-\x7e]/g, "").trim() || "demo"} - demo.${ext}`;
     const encoded = encodeURIComponent(utf8).replace(
       /['()*]/g,
       (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`,
     );
     return `${kind}; filename="${ascii}"; filename*=UTF-8''${encoded}`;
   } catch {
-    return `${kind}; filename="demo.mp3"`;
+    return `${kind}; filename="demo.${ext}"`;
   }
 }
 
@@ -45,8 +46,9 @@ export async function GET(
   const submission = await getSubmission(id);
   if (!submission || submission.kind !== "demo") return notFound();
   const audio = submission.fields.audio;
-  // The path is derived from the id, not trusted from stored content.
-  if (!audio || audio.pathname !== finalAudioPath(id)) return notFound();
+  // The path must equal one derived from the id; stored content is not trusted.
+  const ext = audio ? finalAudioExt(id, audio.pathname) : null;
+  if (!audio || !ext) return notFound();
 
   const range = parseRange(request.headers.get("range"), audio.size);
   if (range === "unsatisfiable") {
@@ -72,12 +74,12 @@ export async function GET(
   if (!result) return notFound();
 
   const headers = new Headers({
-    "Content-Type": "audio/mpeg",
+    "Content-Type": DEMO_AUDIO_FORMATS[ext].serve,
     "X-Content-Type-Options": "nosniff",
     "Cache-Control": "private, no-store",
     "Accept-Ranges": "bytes",
     "Content-Security-Policy": "default-src 'none'; sandbox",
-    "Content-Disposition": contentDisposition(submission.fields.artist, download),
+    "Content-Disposition": contentDisposition(submission.fields.artist, ext, download),
   });
   if (result.contentLength !== null) {
     headers.set("Content-Length", String(result.contentLength));
