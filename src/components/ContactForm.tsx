@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { MailtoStatus, useMailto } from "@/components/MailtoStatus";
+import { Honeypot, SubmissionStatus } from "@/components/SubmissionStatus";
+import { useSubmission } from "@/components/useSubmission";
 import { contact } from "@/data/site";
 
 const topics = ["Collaboration", "Press", "Other"] as const;
@@ -14,21 +16,35 @@ const labelClass = "mb-2 block text-sm text-ink";
 const req = <span className="text-ink-muted"> *</span>;
 
 /**
- * There is no form backend yet, so sending opens the visitor's email app
- * with the message filled in, addressed to the main inbox.
+ * Posts the message to /api/submissions. If the server cannot take it, the
+ * visitor's email app is opened with the message filled in instead.
  */
 export function ContactForm() {
   const [topic, setTopic] = useState<Topic>("Collaboration");
   const { result, send } = useMailto();
+  const { state, submit } = useSubmission("contact");
   const to = contact.emails[0];
+  const submitting = state.kind === "submitting";
 
-  const onSubmit = (event: FormEvent<HTMLFormElement>) => {
+  const onSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const data = new FormData(event.currentTarget);
+    if (submitting) return;
+    const form = event.currentTarget;
+    const data = new FormData(form);
     const name = String(data.get("name") || "").trim();
     const email = String(data.get("email") || "").trim();
     const phone = String(data.get("phone") || "").trim();
     const message = String(data.get("message") || "").trim();
+    const outcome = await submit(
+      { name, email, phone, topic, message },
+      String(data.get("website") || ""),
+    );
+    if (outcome.kind === "success") {
+      form.reset();
+      setTopic("Collaboration");
+      return;
+    }
+    if (outcome.kind !== "fallback") return;
     const subject = `${topic}: ${name}`;
     const body = [
       `Name: ${name}`,
@@ -45,6 +61,7 @@ export function ContactForm() {
 
   return (
     <form onSubmit={onSubmit} className="space-y-7">
+      <Honeypot />
       <fieldset>
         <legend className="mb-3 text-sm text-ink">What is it about?</legend>
         <div className="flex flex-wrap gap-2">
@@ -129,16 +146,23 @@ export function ContactForm() {
 
       <button
         type="submit"
-        className="inline-flex w-full items-center justify-center rounded-md bg-white px-6 py-3.5 text-sm sm:w-auto font-medium text-black transition hover:bg-neutral-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
+        disabled={submitting}
+        className="inline-flex w-full items-center justify-center rounded-md bg-white px-6 py-3.5 text-sm sm:w-auto font-medium text-black transition hover:bg-neutral-200 disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
       >
-        Send message
+        {submitting ? "Sending..." : "Send message"}
       </button>
 
-      <MailtoStatus
-        result={result}
-        to={to}
-        openedText="Your email app should now be open with your message. Press send there to finish."
+      <SubmissionStatus
+        state={state}
+        successText="Thanks, your message is in. We will reply by email."
       />
+      {state.kind === "fallback" ? (
+        <MailtoStatus
+          result={result}
+          to={to}
+          openedText="Your email app should now be open with your message. Press send there to finish."
+        />
+      ) : null}
     </form>
   );
 }
