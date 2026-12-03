@@ -156,6 +156,11 @@ function pathFor(id: string): string {
   return `${ROOT}${id}.json`;
 }
 
+/** Last sign in time lives outside users/ so listing users never sees it. */
+function loginPathFor(id: string): string {
+  return `user-logins/${id}.json`;
+}
+
 function toPublic(u: StoredUser): AdminUser {
   return {
     id: u.id,
@@ -224,8 +229,18 @@ function fail(field: string, error: string): { ok: false; error: string; fieldEr
   return { ok: false, error, fieldErrors: { [field]: error } };
 }
 
+async function lastLogin(id: string): Promise<string | undefined> {
+  const v = await getJson<{ at?: unknown }>(loginPathFor(id)).catch(() => null);
+  return typeof v?.at === "string" ? v.at : undefined;
+}
+
 export async function listUsers(): Promise<AdminUser[]> {
-  const stored = (await allStored()).map(toPublic);
+  const stored = await Promise.all(
+    (await allStored()).map(async (u) => {
+      const at = (await lastLogin(u.id)) ?? u.lastLoginAt;
+      return toPublic(at ? { ...u, lastLoginAt: at } : u);
+    }),
+  );
   stored.sort((a, b) =>
     a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : a.id < b.id ? -1 : 1,
   );
@@ -319,20 +334,19 @@ export async function deleteUser(id: string): Promise<UserResult<null>> {
   if (id === BUILTIN_OWNER_ID) return { ok: false, error: "The built-in owner cannot be deleted." };
   if (!isValidUserId(id)) return { ok: false, error: "User not found." };
   if (!(await readStored(id))) return { ok: false, error: "User not found." };
-  await deleteObjects(pathFor(id));
+  await deleteObjects([pathFor(id), loginPathFor(id)]);
   return { ok: true, value: null };
 }
 
-/** Best effort: callers should not fail a sign in when this throws. */
+/**
+ * Best effort: callers should not fail a sign in when this throws.
+ * Written to its own object so a sign in never rewrites the user record (a
+ * read-modify-write here could roll back a concurrent role change, password
+ * reset or delete).
+ */
 export async function recordLogin(id: string): Promise<void> {
-  if (id === BUILTIN_OWNER_ID) return;
-  const u = await readStored(id);
-  if (!u) return;
-  await putJson(
-    pathFor(id),
-    { ...u, lastLoginAt: new Date().toISOString() },
-    { overwrite: true },
-  );
+  if (id === BUILTIN_OWNER_ID || !isValidUserId(id)) return;
+  await putJson(loginPathFor(id), { at: new Date().toISOString() }, { overwrite: true });
 }
 
 /** True when the password matches the stored user's hash. False for unknown or built-in ids. */
