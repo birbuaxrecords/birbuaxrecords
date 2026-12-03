@@ -1,5 +1,9 @@
 import type { SubmissionResponse } from "@/lib/submission-types";
-import { createSubmission, validateSubmission } from "@/lib/submissions";
+import {
+  createSubmission,
+  DemoAudioError,
+  validateSubmission,
+} from "@/lib/submissions";
 
 const MAX_BODY_BYTES = 20 * 1024;
 const RATE_LIMIT = 5;
@@ -132,10 +136,13 @@ export async function POST(request: Request): Promise<Response> {
   try {
     const submission =
       result.kind === "demo"
-        ? await createSubmission("demo", result.fields)
+        ? await createSubmission("demo", result.fields, result.audioUpload)
         : await createSubmission("contact", result.fields);
     return json({ ok: true, id: submission.id }, 201);
-  } catch {
+  } catch (err) {
+    if (err instanceof DemoAudioError) {
+      return json({ ok: false, error: err.message }, 400);
+    }
     return json(
       { ok: false, error: "Something went wrong. Please try again." },
       500,

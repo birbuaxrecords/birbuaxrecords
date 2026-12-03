@@ -1,6 +1,5 @@
 import "server-only";
 
-import { del, get, list, put } from "@vercel/blob";
 import type {
   ContactFields,
   DemoFields,
@@ -9,6 +8,30 @@ import type {
   SubmissionStatus,
 } from "@/lib/submission-types";
 import { SUBMISSION_STATUSES } from "@/lib/submission-types";
+import type { SubmissionCounts } from "@/lib/admin-types";
+import {
+  clearTtl,
+  deleteObjects,
+  getJson,
+  getStream,
+  headObject,
+  listObjects,
+  moveObject,
+  ObjectNotFoundError,
+  putJson,
+} from "@/lib/storage";
+import {
+  finalAudioPath,
+  hasLoneSurrogate,
+  isPendingAudioPath,
+  readFirstBytes,
+  sanitizeAudioName,
+  verifyMp3,
+} from "@/lib/demo-audio";
+import {
+  DEMO_AUDIO_CONTENT_TYPES,
+  DEMO_AUDIO_MAX_BYTES,
+} from "@/lib/submission-types";
 
 const ROOT = "submissions/";
 const ID_RE =
@@ -48,13 +71,13 @@ export function isValidStatus(status: unknown): status is SubmissionStatus {
 
 type FieldSpec = { required: boolean; max: number };
 
-const DEMO_SPEC: Record<keyof DemoFields, FieldSpec> = {
+const DEMO_SPEC: Record<Exclude<keyof DemoFields, "audio">, FieldSpec> = {
   name: { required: true, max: SHORT_MAX },
   email: { required: true, max: EMAIL_MAX },
   phone: { required: false, max: SHORT_MAX },
   artist: { required: true, max: SHORT_MAX },
   genre: { required: false, max: SHORT_MAX },
-  link: { required: true, max: SHORT_MAX },
+  link: { required: false, max: SHORT_MAX },
   socials: { required: false, max: SHORT_MAX },
   story: { required: false, max: LONG_MAX },
 };
@@ -80,8 +103,11 @@ const LABELS: Record<string, string> = {
   message: "Message",
 };
 
+/** A pending MP3 the demo form uploaded and now asks the server to claim. */
+export type DemoAudioUpload = { path: string; name: string };
+
 export type ValidationResult =
-  | { ok: true; kind: "demo"; fields: DemoFields }
+  | { ok: true; kind: "demo"; fields: DemoFields; audioUpload?: DemoAudioUpload }
   | { ok: true; kind: "contact"; fields: ContactFields }
   | { ok: false; error: string };
 
@@ -106,6 +132,9 @@ function pick(
       return { ok: false, error: `${label} is not valid.` };
     }
     const value = (v ?? "").trim();
+    if (hasLoneSurrogate(value)) {
+      return { ok: false, error: `${label} is not valid.` };
+    }
     if (!value) {
       if (rule.required) {
         return { ok: false, error: `${label} is required.` };
@@ -141,16 +170,34 @@ export function validateSubmission(req: unknown): ValidationResult {
     return { ok: false, error: "Enter a valid email address." };
   }
   if (kind === "demo") {
-    if (!isHttpUrl(v.link)) {
+    if (v.link !== undefined && !isHttpUrl(v.link)) {
       return { ok: false, error: "Demo link must start with http:// or https://." };
     }
-    return { ok: true, kind, fields: v as unknown as DemoFields };
+    const rawPath = raw.audioPath;
+    const rawName = raw.audioName;
+    let audioUpload: DemoAudioUpload | undefined;
+    if (rawPath !== undefined && rawPath !== "") {
+      if (!isPendingAudioPath(rawPath)) {
+        return { ok: false, error: "The uploaded file is not valid. Please upload it again." };
+      }
+      if (rawName !== undefined && typeof rawName !== "string") {
+        return { ok: false, error: "The file name is not valid." };
+      }
+      audioUpload = {
+        path: rawPath,
+        name: sanitizeAudioName(typeof rawName === "string" ? rawName : ""),
+      };
+    }
+    if (v.link === undefined && !audioUpload) {
+      return { ok: false, error: "Add a demo link or upload an MP3." };
+    }
+    return { ok: true, kind, fields: v as unknown as DemoFields, audioUpload };
   }
   return { ok: true, kind, fields: v as unknown as ContactFields };
 }
 
 // ---------------------------------------------------------------------------
-// Storage (private Vercel Blob; one JSON blob per submission)
+// Storage (private Vercel Blob or local files via lib/storage; one JSON object per submission)
 //
 // Pathname: submissions/<invertedTs>-<uuid>.<kind>.<status>.json
 // The id is "<invertedTs>-<uuid>" and never changes. Kind and status live in the
@@ -163,7 +210,6 @@ export function validateSubmission(req: unknown): ValidationResult {
 // ---------------------------------------------------------------------------
 
 export const PAGE_SIZE = 25;
-const LIST_LIMIT = 1000;
 // Upper bound on list() calls per request, so one request never scans an
 // unbounded store. Beyond LIST_LIMIT * MAX_LIST_CALLS entries, the oldest are
 // not shown and counts are reported as truncated.
@@ -210,32 +256,18 @@ async function listEntries(
   prefix: string,
   maxCalls: number,
 ): Promise<{ entries: Entry[]; truncated: boolean }> {
+  const { objects, truncated } = await listObjects(prefix, maxCalls);
   const entries: Entry[] = [];
-  let cursor: string | undefined;
-  let calls = 0;
-  let more = false;
-  do {
-    const page = await list({ prefix, cursor, limit: LIST_LIMIT });
-    calls += 1;
-    for (const blob of page.blobs) {
-      const e = parseEntry(blob.pathname, blob.uploadedAt);
-      if (e) entries.push(e);
-    }
-    more = page.hasMore;
-    cursor = page.hasMore ? page.cursor : undefined;
-  } while (cursor && calls < maxCalls);
-  return { entries: dedupe(entries), truncated: more };
+  for (const o of objects) {
+    const e = parseEntry(o.pathname, o.uploadedAt);
+    if (e) entries.push(e);
+  }
+  return { entries: dedupe(entries), truncated };
 }
 
 async function readBlob(entry: Entry): Promise<Submission | null> {
-  // useCache: false so status changes are visible immediately.
-  const result = await get(entry.pathname, {
-    access: "private",
-    useCache: false,
-  });
-  if (!result || result.statusCode !== 200) return null;
-  const text = await new Response(result.stream).text();
-  const parsed = JSON.parse(text) as Submission;
+  const parsed = await getJson<Submission>(entry.pathname);
+  if (!parsed) return null;
   // Identity, kind and status come from the pathname, not the content.
   return {
     ...parsed,
@@ -245,9 +277,58 @@ async function readBlob(entry: Entry): Promise<Submission | null> {
   } as Submission;
 }
 
+/** A claim failure the public can act on (maps to HTTP 400). */
+export class DemoAudioError extends Error {
+  constructor(message = "The uploaded file could not be found. Please upload it again.") {
+    super(message);
+  }
+}
+
+const AUDIO_TYPES: readonly string[] = DEMO_AUDIO_CONTENT_TYPES;
+
+/** Check the pending object, then move it to its permanent private pathname. */
+async function claimAudio(
+  upload: DemoAudioUpload,
+  submissionId: string,
+): Promise<NonNullable<DemoFields["audio"]>> {
+  const head = await headObject(upload.path);
+  if (!head || head.size <= 0 || head.size > DEMO_AUDIO_MAX_BYTES) {
+    throw new DemoAudioError();
+  }
+  const type = head.contentType.split(";")[0].trim().toLowerCase();
+  if (!AUDIO_TYPES.includes(type)) throw new DemoAudioError();
+  const ok = await verifyMp3(head.size, async (start, length) => {
+    if (start >= head.size) return new Uint8Array(0);
+    const part = await getStream(upload.path, {
+      range: { start, end: Math.min(start + length, head.size) - 1 },
+    });
+    if (!part) throw new DemoAudioError();
+    // A store that ignores Range would hand back offset 0; never check the wrong bytes.
+    if (
+      start > 0 &&
+      (part.status !== 206 || !part.contentRange?.startsWith(`bytes ${start}-`))
+    ) {
+      throw new DemoAudioError();
+    }
+    return readFirstBytes(part.stream, length);
+  });
+  if (!ok) throw new DemoAudioError();
+  const pathname = finalAudioPath(submissionId);
+  try {
+    await moveObject(upload.path, pathname, { contentType: "audio/mpeg" });
+  } catch (err) {
+    if (err instanceof ObjectNotFoundError) throw new DemoAudioError();
+    // Rename copies then deletes: a copy may exist at the fresh, unique final path.
+    await deleteObjects(pathname).catch(() => undefined);
+    throw err;
+  }
+  return { pathname, size: head.size, name: upload.name };
+}
+
 export async function createSubmission(
   kind: "demo",
   fields: DemoFields,
+  audioUpload?: DemoAudioUpload,
 ): Promise<Submission>;
 export async function createSubmission(
   kind: "contact",
@@ -256,33 +337,53 @@ export async function createSubmission(
 export async function createSubmission(
   kind: SubmissionKind,
   fields: DemoFields | ContactFields,
+  audioUpload?: DemoAudioUpload,
 ): Promise<Submission> {
   const now = Date.now();
   const id = `${String(TS_CEILING - now).padStart(13, "0")}-${crypto.randomUUID()}`;
+  let stored = fields;
+  let claimed: string | null = null;
+  if (kind === "demo" && audioUpload) {
+    const audio = await claimAudio(audioUpload, id);
+    claimed = audio.pathname;
+    stored = { ...(fields as DemoFields), audio };
+  }
   const submission = {
     id,
     kind,
     status: "new",
     createdAt: new Date(now).toISOString(),
-    fields,
+    fields: stored,
   } as Submission;
-  await put(pathFor(id, kind, "new"), JSON.stringify(submission), {
-    access: "private",
-    addRandomSuffix: false,
-    allowOverwrite: false,
-    contentType: "application/json",
-  });
+  try {
+    await putJson(pathFor(id, kind, "new"), submission, { overwrite: false });
+  } catch (err) {
+    if (claimed) await deleteObjects(claimed).catch(() => undefined);
+    throw err;
+  }
+  if (claimed) {
+    // Only now that the submission exists is the pending TTL removed, so a
+    // failed submission can never leave a permanent orphan. If clearing fails
+    // the submission still succeeds (failing would make the visitor resubmit
+    // a file that is already moved); the file would then expire, which is
+    // logged so it can be fixed by hand.
+    try {
+      await clearTtl(claimed);
+    } catch {
+      console.error(`Could not clear the TTL on ${claimed}; it may expire.`);
+    }
+  }
   return submission;
 }
 
-export type SubmissionCounts = { all: number; demo: number; contact: number };
+type NewCounts = { all: number; demo: number; contact: number };
 
 export type SubmissionPage = {
   items: Submission[];
   page: number;
   hasNext: boolean;
   /** Count of "new" submissions per kind, from pathnames only. */
-  newCounts: SubmissionCounts;
+  newCounts: NewCounts;
   /** True when the store is larger than the scan cap (counts and paging are partial). */
   truncated: boolean;
   /** True when the store holds no submissions at all (within the scan cap). */
@@ -302,7 +403,7 @@ export async function listSubmissionPage(opts: {
   // Ids start with the inverted timestamp, so ascending id order is newest first.
   entries.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 
-  const newCounts: SubmissionCounts = { all: 0, demo: 0, contact: 0 };
+  const newCounts: NewCounts = { all: 0, demo: 0, contact: 0 };
   for (const e of entries) {
     if (e.status === "new") {
       newCounts.all += 1;
@@ -353,18 +454,13 @@ export async function setSubmissionStatus(
   if (entry.status === status) return;
   const existing = await readBlob(entry);
   if (!existing) throw new Error("Submission not found");
-  await put(
+  await putJson(
     pathFor(id, entry.kind, status),
-    JSON.stringify({ ...existing, status }),
-    {
-      access: "private",
-      addRandomSuffix: false,
-      allowOverwrite: true,
-      contentType: "application/json",
-    },
+    { ...existing, status },
+    { overwrite: true },
   );
   try {
-    await del(entry.pathname);
+    await deleteObjects(entry.pathname);
   } catch {
     // The new pathname is already written and is the newest upload, so it wins
     // over the stale one. Do not fail the action for a leftover duplicate.
@@ -374,9 +470,28 @@ export async function setSubmissionStatus(
 export async function deleteSubmission(id: string): Promise<void> {
   if (!isValidSubmissionId(id)) throw new Error("Invalid id");
   // Raw list (no dedupe) so every leftover duplicate is removed too.
-  const page = await list({ prefix: `${ROOT}${id}.`, limit: 20 });
-  const paths = page.blobs
-    .map((b) => b.pathname)
+  const { objects } = await listObjects(`${ROOT}${id}.`, 1);
+  const paths = objects
+    .map((o) => o.pathname)
     .filter((p) => PATH_RE.exec(p)?.[1] === id);
-  if (paths.length > 0) await del(paths);
+  // Remove the attached MP3 too. Its pathname is derived from the id, never
+  // taken from stored content.
+  // Always attempted, even when no JSON object was found (half-deleted state).
+  await deleteObjects([...paths, finalAudioPath(id)]);
+}
+
+/** Totals and "new" counts per kind, from pathnames only (no object reads). */
+export async function getSubmissionCounts(): Promise<SubmissionCounts> {
+  const { entries, truncated } = await listEntries(ROOT, MAX_LIST_CALLS);
+  const counts: SubmissionCounts = {
+    demo: { total: 0, new: 0 },
+    contact: { total: 0, new: 0 },
+    truncated,
+  };
+  for (const e of entries) {
+    const bucket = counts[e.kind];
+    bucket.total += 1;
+    if (e.status === "new") bucket.new += 1;
+  }
+  return counts;
 }

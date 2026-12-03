@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import { DemoForm } from "@/components/DemoForm";
 import { Reveal } from "@/components/Reveal";
+import { isLocalStorage } from "@/lib/storage";
+import type { DemoUploadMode } from "@/lib/submission-types";
 
 export const metadata: Metadata = {
   title: "Send Your Sound",
@@ -10,6 +12,7 @@ export const metadata: Metadata = {
 };
 
 export default function SendYourSoundPage() {
+  const uploadMode: DemoUploadMode = isLocalStorage() ? "local" : "blob";
   return (
     <>
       {/* Hero with hanging mic */}
@@ -52,7 +55,7 @@ export default function SendYourSoundPage() {
       <section className="px-5 pb-24 md:px-8 md:pb-32">
         <Reveal className="mx-auto max-w-[760px]">
           <div className="rounded-xl border border-white/15 bg-bg-elevated p-6 md:p-10">
-            <DemoForm />
+            <DemoForm uploadMode={uploadMode} />
           </div>
         </Reveal>
       </section>

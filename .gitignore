@@ -39,3 +39,6 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# local development storage (ADMIN_LOCAL_STORAGE=1)
+/.data/

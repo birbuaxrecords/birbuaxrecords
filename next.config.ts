@@ -34,6 +34,16 @@ const nextConfig: NextConfig = {
           { key: "X-Robots-Tag", value: "noindex, nofollow" },
         ],
       })),
+      // Later entries win for the same header key: lock down served audio files.
+      {
+        source: "/admin/audio/:path*",
+        headers: [
+          {
+            key: "Content-Security-Policy",
+            value: "default-src 'none'; frame-ancestors 'none'; sandbox",
+          },
+        ],
+      },
     ];
   },
   turbopack: {

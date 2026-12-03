@@ -13,6 +13,13 @@ export const SUBMISSION_STATUSES: readonly SubmissionStatus[] = [
   "archived",
 ] as const;
 
+/** An MP3 attached to a demo, stored privately. Never exposed to the public. */
+export type DemoAudio = {
+  pathname: string; // storage pathname after claim: "demo-audio/<submissionId>.mp3"
+  size: number; // bytes
+  name: string; // sanitized original file name, display only
+};
+
 /** Field names posted by the demo form (src/components/DemoForm.tsx). */
 export type DemoFields = {
   name: string; // required
@@ -20,10 +27,29 @@ export type DemoFields = {
   phone?: string;
   artist: string; // required
   genre?: string;
-  link: string; // required, http(s) URL
+  link?: string; // http(s) URL; a demo needs a link, an uploaded MP3, or both
   socials?: string;
   story?: string;
+  audio?: DemoAudio; // set by the server when an uploaded MP3 was claimed
 };
+
+/**
+ * Demo MP3 uploads. The browser uploads first, then posts the demo with
+ * fields.audioPath (the pending pathname returned by the upload) and
+ * fields.audioName (the original file name). The server validates, checks the
+ * stored object and moves it to "demo-audio/<submissionId>.mp3".
+ */
+export const DEMO_AUDIO_MAX_BYTES = 30 * 1024 * 1024;
+export const DEMO_AUDIO_CONTENT_TYPES = ["audio/mpeg", "audio/mp3"] as const;
+export const DEMO_AUDIO_PENDING_PREFIX = "demo-audio/pending/";
+/** Token route for Vercel Blob client uploads (production). */
+export const DEMO_UPLOAD_URL = "/api/demo-upload";
+/** Direct upload route, only active in local storage mode (dev). Raw MP3 body, responds { ok, pathname }. */
+export const DEMO_UPLOAD_LOCAL_URL = "/api/demo-upload/local";
+/** Admin-only streaming URL for a submission's MP3 (supports Range). */
+export const adminAudioUrl = (submissionId: string) =>
+  `/admin/audio/${submissionId}`;
+export type DemoUploadMode = "blob" | "local";
 
 /** Field names posted by the contact form (src/components/ContactForm.tsx). */
 export type ContactFields = {

@@ -1,9 +1,5 @@
 import type { Metadata } from "next";
 import { Montserrat } from "next/font/google";
-import { Grain } from "@/components/Grain";
-import { SiteFooter } from "@/components/SiteFooter";
-import { SiteHeader } from "@/components/SiteHeader";
-import { SiteLoader } from "@/components/SiteLoader";
 import { site } from "@/data/site";
 import "./globals.css";
 
@@ -39,12 +35,7 @@ export default function RootLayout({
       <body
         className={`${montserrat.className} flex min-h-full flex-col bg-bg text-ink`}
       >
-        <Grain />
-        <SiteLoader>
-          <SiteHeader />
-          <main className="relative z-10 flex-1">{children}</main>
-          <SiteFooter />
-        </SiteLoader>
+        {children}
       </body>
     </html>
   );

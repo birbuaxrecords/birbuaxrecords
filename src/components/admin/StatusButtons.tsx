@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { updateStatusAction } from "@/app/admin/actions";
+import { Spinner } from "@/components/admin/Spinner";
 import { buttonClass, statusLabel } from "@/components/admin/ui";
 import {
   SUBMISSION_STATUSES,
@@ -18,15 +19,21 @@ export function StatusButtons({
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
+  const [target, setTarget] = useState<SubmissionStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [done, setDone] = useState<string | null>(null);
 
   const change = (next: SubmissionStatus) => {
     setError(null);
+    setDone(null);
+    setTarget(next);
     startTransition(async () => {
       try {
         const result = await updateStatusAction(id, next);
-        if (result.ok) router.refresh();
-        else setError(result.error);
+        if (result.ok) {
+          setDone(`Marked as ${statusLabel[next].toLowerCase()}.`);
+          router.refresh();
+        } else setError(result.error);
       } catch {
         setError("Could not update the status. Try again.");
       }
@@ -44,11 +51,15 @@ export function StatusButtons({
             onClick={() => change(s)}
             className={buttonClass}
           >
+            {pending && target === s ? <Spinner /> : null}
             Mark as {statusLabel[s].toLowerCase()}
           </button>
         ))}
       </div>
-      <p role="alert" className="mt-3 text-sm text-red-200">
+      <p role="status" className="mt-2 text-sm text-emerald-200">
+        {done}
+      </p>
+      <p role="alert" className="mt-2 text-sm text-red-200">
         {error}
       </p>
     </div>
