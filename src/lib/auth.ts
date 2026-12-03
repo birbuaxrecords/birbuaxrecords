@@ -5,11 +5,42 @@ import { cache } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
+import type { OwnerCredentials, OwnerProfile, OwnerState } from "@/lib/owner-profile";
 import {
   BUILTIN_OWNER_ID,
   BUILTIN_OWNER_LOGIN,
   type SessionUser,
 } from "@/lib/admin-types";
+
+const OWNER_DEFAULT_NAME = "Owner";
+
+async function readOwnerState(): Promise<OwnerState> {
+  const mod = await import("@/lib/owner-profile");
+  return mod.readOwnerState();
+}
+
+/**
+ * What a built-in owner login proved. createSession derives the session
+ * fingerprint from this alone and never re-reads storage.
+ * - env: ADMIN_PASSWORD, with no dashboard password set.
+ * - dashboard: the dashboard password (bound to its sessionVersion and hash).
+ * - recovery: ADMIN_PASSWORD under ADMIN_RECOVERY=1 while dashboard credentials
+ *   exist or are invalid. Bound to an epoch (credentials sessionVersion, "none"
+ *   or "invalid"), so changing the dashboard password revokes these sessions.
+ */
+export type OwnerProof =
+  | { kind: "env" }
+  | { kind: "dashboard"; sessionVersion: number; passwordHash: string }
+  | { kind: "recovery"; epoch: string };
+
+export function dashboardProof(c: OwnerCredentials): OwnerProof {
+  return { kind: "dashboard", sessionVersion: c.sessionVersion, passwordHash: c.passwordHash };
+}
+
+function recoveryEpoch(state: OwnerState): string {
+  if (state.invalid.credentials) return "invalid";
+  return state.credentials ? String(state.credentials.sessionVersion) : "none";
+}
 
 // users.ts (and with it the storage backend) is imported lazily so that
 // src/proxy.ts, which imports this file, only bundles the cheap token check.
@@ -64,11 +95,37 @@ function safeEqual(a: string, b: string): boolean {
 // keyed HMAC outputs, so the token never exposes a bare hash of a secret.
 // ---------------------------------------------------------------------------
 
-function builtinFingerprint(): string | null {
+/** Fingerprint for sessions proven with ADMIN_PASSWORD (default, and recovery). */
+function envBuiltinFingerprint(): string | null {
   const secret = sessionSecret();
   const password = process.env.ADMIN_PASSWORD;
   if (!secret || !password) return null;
   return hmac(secret, `fp|builtin|${sha256(password).toString("hex")}`);
+}
+
+function recoveryFingerprint(epoch: string): string | null {
+  const secret = sessionSecret();
+  const password = process.env.ADMIN_PASSWORD;
+  if (!secret || !password) return null;
+  return hmac(secret, `fp|builtin-recovery|${epoch}|${sha256(password).toString("hex")}`);
+}
+
+function proofFingerprint(proof: OwnerProof): string | null {
+  const secret = sessionSecret();
+  if (!secret) return null;
+  switch (proof.kind) {
+    case "env":
+      return envBuiltinFingerprint();
+    case "dashboard":
+      return hmac(
+        secret,
+        `fp|builtin-profile|${proof.sessionVersion}|${sha256(proof.passwordHash).toString("hex")}`,
+      );
+    case "recovery":
+      return recoveryFingerprint(proof.epoch);
+    default:
+      return null;
+  }
 }
 
 function storedFingerprint(
@@ -134,7 +191,7 @@ export const LOGIN_FAILURE_MESSAGE = "Incorrect login or password.";
 export async function authenticate(
   login: string,
   password: string,
-): Promise<SessionUser | null> {
+): Promise<{ user: SessionUser; proof?: OwnerProof } | null> {
   if (
     typeof login !== "string" ||
     typeof password !== "string" ||
@@ -147,17 +204,23 @@ export async function authenticate(
   const identifier = login.trim().toLowerCase();
   const users = await import("@/lib/users");
 
-  if (identifier === BUILTIN_OWNER_LOGIN) {
-    const expected = process.env.ADMIN_PASSWORD;
-    if (!expected) return null;
-    if (!timingSafeEqual(sha256(password), sha256(expected))) return null;
-    return {
-      id: BUILTIN_OWNER_ID,
-      name: "Owner",
-      email: BUILTIN_OWNER_LOGIN,
-      role: "owner",
-      builtin: true,
-    };
+  // Owner first: the built-in owner and stored users never share an email
+  // (uniqueness is enforced across both), but check the owner before storage.
+  const state = await readOwnerState();
+  if (
+    identifier === BUILTIN_OWNER_LOGIN ||
+    (identifier && state.profile?.email && identifier === state.profile.email)
+  ) {
+    // Same storage and scrypt work as the other branches, result discarded.
+    if (identifier) await users.findStoredUserForAuth(identifier);
+    const result = await users.verifyOwnerPassword(password, state);
+    if (!result.ok) return null;
+    const proof: OwnerProof = result.recovery
+      ? { kind: "recovery", epoch: recoveryEpoch(state) }
+      : state.credentials
+        ? dashboardProof(state.credentials)
+        : { kind: "env" };
+    return { user: ownerSessionUser(state.profile), proof };
   }
 
   const found = identifier ? await users.findStoredUserForAuth(identifier) : null;
@@ -166,7 +229,17 @@ export async function authenticate(
     return null;
   }
   if (!(await users.verifyPasswordHash(password, found.passwordHash))) return null;
-  return toSessionUser(found.user);
+  return { user: toSessionUser(found.user) };
+}
+
+function ownerSessionUser(profile: OwnerProfile | null): SessionUser {
+  return {
+    id: BUILTIN_OWNER_ID,
+    name: profile?.name ?? OWNER_DEFAULT_NAME,
+    email: profile?.email ?? BUILTIN_OWNER_LOGIN,
+    role: "owner",
+    builtin: true,
+  };
 }
 
 function toSessionUser(u: {
@@ -189,10 +262,11 @@ function toSessionUser(u: {
 // ---------------------------------------------------------------------------
 
 /** Issue the session cookie for an authenticated user. Throws when not configured. */
-export async function createSession(user: SessionUser): Promise<void> {
+export async function createSession(user: SessionUser, proof?: OwnerProof): Promise<void> {
   let fp: string | null = null;
   if (user.builtin) {
-    fp = builtinFingerprint();
+    // No default proof: a built-in session without one is refused (throws).
+    fp = proof ? proofFingerprint(proof) : null;
   } else {
     const { getStoredUserForAuth } = await import("@/lib/users");
     const stored = await getStoredUserForAuth(user.id);
@@ -239,15 +313,25 @@ export const getSessionUser = cache(async (): Promise<SessionUser | null> => {
   if (!parsed) return null;
 
   if (parsed.userId === BUILTIN_OWNER_ID) {
-    const fp = builtinFingerprint();
-    if (!fp || !safeEqual(parsed.fp, fp)) return null;
-    return {
-      id: BUILTIN_OWNER_ID,
-      name: "Owner",
-      email: BUILTIN_OWNER_LOGIN,
-      role: "owner",
-      builtin: true,
-    };
+    try {
+      const state = await readOwnerState();
+      const recoveryOn = process.env.ADMIN_RECOVERY === "1";
+      const matches = (fp: string | null) => !!fp && safeEqual(parsed.fp, fp);
+      const recoveryOk = () => recoveryOn && matches(recoveryFingerprint(recoveryEpoch(state)));
+      let valid: boolean;
+      if (state.invalid.profile || state.invalid.credentials) {
+        // Fail closed on damaged owner data: only a recovery session works.
+        valid = recoveryOk();
+      } else if (state.credentials) {
+        valid = matches(proofFingerprint(dashboardProof(state.credentials))) || recoveryOk();
+      } else {
+        valid = matches(envBuiltinFingerprint());
+      }
+      return valid ? ownerSessionUser(state.profile) : null;
+    } catch {
+      // Storage unavailable: fail closed.
+      return null;
+    }
   }
 
   try {

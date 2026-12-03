@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useActionState, useState, useTransition } from "react";
 import {
@@ -7,6 +8,7 @@ import {
   createUserAction,
   deleteUserAction,
   resetUserPasswordAction,
+  updateUserDetailsAction,
   updateUserRoleAction,
 } from "@/app/admin/actions";
 import { ConfirmDelete } from "@/components/admin/ConfirmDelete";
@@ -19,6 +21,8 @@ import {
 } from "@/components/admin/ui";
 import {
   ADMIN_ROLES,
+  BUILTIN_OWNER_ID,
+  BUILTIN_OWNER_LOGIN,
   PASSWORD_MAX_LENGTH,
   PASSWORD_MIN_LENGTH,
   type AdminRole,
@@ -261,6 +265,97 @@ function ResetPassword({ user }: { user: AdminUser }) {
   );
 }
 
+export function EditDetailsForm({
+  id,
+  name,
+  email,
+  builtin,
+}: {
+  id: string;
+  name: string;
+  email: string;
+  builtin?: boolean;
+}) {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [state, formAction, pending] = useActionState<
+    FormActionState,
+    FormData
+  >(async (prev, formData) => {
+    const result = await updateUserDetailsAction(prev, formData);
+    if (result?.ok) {
+      setOpen(false);
+      router.refresh();
+    }
+    return result;
+  }, null);
+  const fe = fieldErrors(state);
+  const fid = `details-${id}`;
+
+  if (!open) {
+    return (
+      <div>
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          className={buttonClass}
+        >
+          Edit details
+        </button>
+        <FormMessage state={state?.ok ? state : null} />
+      </div>
+    );
+  }
+
+  return (
+    <form action={formAction} className="space-y-3 sm:col-span-2">
+      <input type="hidden" name="id" value={id} />
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field
+          id={`${fid}-name`}
+          name="name"
+          label="Name"
+          required
+          defaultValue={name}
+          autoComplete="off"
+          error={fe?.name}
+        />
+        <Field
+          id={`${fid}-email`}
+          name="email"
+          label="Email"
+          type="email"
+          required={!builtin}
+          defaultValue={email}
+          autoComplete="off"
+          autoCapitalize="none"
+          hint={
+            builtin
+              ? "Optional. You can always sign in with admin."
+              : "They sign in with this address."
+          }
+          error={fe?.email}
+        />
+      </div>
+      <div className="flex gap-2">
+        <button type="submit" disabled={pending} className={primaryButtonClass}>
+          {pending ? <Spinner /> : null}
+          {pending ? "Saving" : "Save details"}
+        </button>
+        <button
+          type="button"
+          disabled={pending}
+          onClick={() => setOpen(false)}
+          className={buttonClass}
+        >
+          Cancel
+        </button>
+      </div>
+      {state && !state.ok ? <FormMessage state={state} /> : null}
+    </form>
+  );
+}
+
 export function UserActions({
   user,
   isSelf,
@@ -270,14 +365,36 @@ export function UserActions({
 }) {
   if (user.builtin) {
     return (
-      <p className="text-sm leading-relaxed text-ink-muted">
-        The built-in owner cannot be edited or deleted here. Its password is
-        managed in Vercel and it is always available for recovery.
-      </p>
+      <div className="space-y-4">
+        <div className="flex flex-wrap items-start gap-x-6 gap-y-3">
+          {isSelf ? (
+            <EditDetailsForm
+              id={BUILTIN_OWNER_ID}
+              name={user.name}
+              email={user.email === BUILTIN_OWNER_LOGIN ? "" : user.email}
+              builtin
+            />
+          ) : null}
+          {isSelf ? (
+            <Link
+              href="/admin/account"
+              className="inline-flex min-h-10 items-center text-sm underline underline-offset-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+            >
+              Change password
+            </Link>
+          ) : null}
+        </div>
+        <p className="text-sm leading-relaxed text-ink-muted">
+          The main owner account cannot be deleted.
+        </p>
+      </div>
     );
   }
   return (
     <div className="space-y-5">
+      <div className="grid gap-5 sm:grid-cols-2">
+        <EditDetailsForm id={user.id} name={user.name} email={user.email} />
+      </div>
       {isSelf ? (
         <p className="text-sm leading-relaxed text-ink-muted">
           You cannot change your own role or delete your own account. Ask

@@ -6,8 +6,10 @@ import {
   LOGIN_FAILURE_MESSAGE,
   authenticate,
   createSession,
+  dashboardProof,
   destroySession,
   getSessionUser,
+  type OwnerProof,
 } from "@/lib/auth";
 import {
   BUILTIN_OWNER_ID,
@@ -22,14 +24,18 @@ import {
   isValidSubmissionId,
   setSubmissionStatus,
 } from "@/lib/submissions";
+import { readOwnerState } from "@/lib/owner-profile";
 import {
   createUser,
   deleteUser,
   isAdminRole,
   isValidUserId,
   recordLogin,
+  setOwnerPassword,
   setUserPassword,
+  updateUserDetails,
   updateUserRole,
+  verifyOwnerPassword,
   verifyUserPassword,
 } from "@/lib/users";
 import type { ActionResult } from "@/lib/submission-types";
@@ -68,6 +74,7 @@ export async function loginAction(
   const password = text(formData, "password");
 
   let user: SessionUser | null = null;
+  let proof: OwnerProof | undefined;
   if (
     login !== null &&
     password !== null &&
@@ -75,7 +82,9 @@ export async function loginAction(
     password.length <= SECRET_INPUT_MAX
   ) {
     try {
-      user = await authenticate(login, password);
+      const result = await authenticate(login, password);
+      user = result?.user ?? null;
+      proof = result?.proof;
     } catch {
       user = null;
     }
@@ -87,7 +96,7 @@ export async function loginAction(
   }
 
   try {
-    await createSession(user);
+    await createSession(user, proof);
   } catch {
     return { ok: false, error: "Sign in is unavailable right now." };
   }
@@ -162,6 +171,35 @@ export async function createUserAction(
   return { ok: true, message: "User created." };
 }
 
+export async function updateUserDetailsAction(
+  _prevState: FormActionState,
+  formData: FormData,
+): Promise<FormActionState> {
+  const auth = await ownerOrError();
+  if (!auth.ok) return auth;
+  const id = text(formData, "id");
+  const name = text(formData, "name");
+  const email = text(formData, "email");
+  if (id === null || (id !== BUILTIN_OWNER_ID && !isValidUserId(id))) {
+    return { ok: false, error: "User not found." };
+  }
+  if (name === null || email === null) return { ok: false, error: "Fill in every field." };
+  // Only the built-in owner may edit the built-in owner.
+  if (id === BUILTIN_OWNER_ID && !auth.user.builtin) {
+    return { ok: false, error: NOT_ALLOWED };
+  }
+  try {
+    const result = await updateUserDetails(id, { name, email });
+    if (!result.ok) {
+      return { ok: false, error: result.error, fieldErrors: result.fieldErrors };
+    }
+  } catch {
+    return { ok: false, error: "Could not save the changes." };
+  }
+  refresh();
+  return { ok: true, message: "Details saved." };
+}
+
 export async function updateUserRoleAction(
   id: string,
   role: string,
@@ -190,7 +228,7 @@ export async function resetUserPasswordAction(
   const id = text(formData, "id");
   const password = text(formData, "password");
   if (id === BUILTIN_OWNER_ID) {
-    return { ok: false, error: "The built-in owner password is set in Vercel (ADMIN_PASSWORD)." };
+    return { ok: false, error: "Change your own password on the Account page." };
   }
   if (id === null || !isValidUserId(id)) return { ok: false, error: "User not found." };
   if (password === null) return { ok: false, error: "Enter a new password." };
@@ -227,13 +265,6 @@ export async function changeOwnPasswordAction(
 ): Promise<FormActionState> {
   const user = await getSessionUser();
   if (!user) return { ok: false, error: NOT_SIGNED_IN };
-  if (user.builtin) {
-    return {
-      ok: false,
-      error:
-        "The built-in owner password is set in Vercel (ADMIN_PASSWORD). Change it there.",
-    };
-  }
   const current = text(formData, "current");
   const next = text(formData, "next");
   const confirm = text(formData, "confirm");
@@ -250,20 +281,44 @@ export async function changeOwnPasswordAction(
   if (next !== confirm) {
     return { ok: false, error: "Passwords do not match.", fieldErrors: { confirm: "Passwords do not match." } };
   }
+  let proof: OwnerProof | undefined;
   try {
-    if (!(await verifyUserPassword(user.id, current))) {
+    let recovery = false;
+    let currentOk: boolean;
+    if (user.builtin) {
+      const v = await verifyOwnerPassword(current, await readOwnerState());
+      currentOk = v.ok;
+      recovery = v.recovery;
+    } else {
+      currentOk = await verifyUserPassword(user.id, current);
+    }
+    if (!currentOk) {
       await new Promise((resolve) => setTimeout(resolve, FAIL_DELAY_MS));
       return { ok: false, error: "Current password is incorrect.", fieldErrors: { current: "Current password is incorrect." } };
     }
-    const result = await setUserPassword(user.id, next);
-    if (!result.ok) {
-      return { ok: false, error: result.error, fieldErrors: result.fieldErrors };
+    if (user.builtin) {
+      const result = await setOwnerPassword(next, { recovery });
+      if (!result.ok) {
+        return { ok: false, error: result.error, fieldErrors: result.fieldErrors };
+      }
+      proof = dashboardProof(result.value);
+    } else {
+      const result = await setUserPassword(user.id, next);
+      if (!result.ok) {
+        return { ok: false, error: result.error, fieldErrors: result.fieldErrors };
+      }
     }
-    // The change bumped sessionVersion, which signed this session out; issue a
-    // fresh cookie so the user stays signed in on this browser only.
-    await createSession(user);
   } catch {
     return { ok: false, error: "Could not change the password." };
+  }
+  // The change bumped sessionVersion, which signed this session out; issue a
+  // fresh cookie so the user stays signed in on this browser only. The password
+  // is already changed, so a failure here must not read as a failed change.
+  try {
+    await createSession(user, proof);
+  } catch {
+    refresh();
+    return { ok: true, message: "Password changed. Please sign in again." };
   }
   refresh();
   return { ok: true, message: "Password changed. Other sessions were signed out." };

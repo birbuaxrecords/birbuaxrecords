@@ -9,9 +9,10 @@ export type AdminRole = "owner" | "editor";
 export const ADMIN_ROLES: readonly AdminRole[] = ["owner", "editor"] as const;
 
 /**
- * The built-in owner account comes from environment variables, not storage.
- * It always exists, cannot be deleted or edited in the UI, and is the recovery login.
- * Sign in with login name "admin" and ADMIN_PASSWORD.
+ * The built-in owner account always exists and cannot be deleted. It signs in
+ * with "admin" (or its profile email). Its name, email and password are edited
+ * in the dashboard (see the owner profile block below); until a dashboard
+ * password is set, ADMIN_PASSWORD from the environment is used.
  */
 export const BUILTIN_OWNER_ID = "builtin-owner";
 export const BUILTIN_OWNER_LOGIN = "admin";
@@ -46,6 +47,29 @@ export type SubmissionCounts = {
 /** Password rules enforced on the server; the UI shows them as hints. */
 export const PASSWORD_MIN_LENGTH = 12;
 export const PASSWORD_MAX_LENGTH = 128;
+
+/**
+ * Built-in owner profile, editable in the dashboard (no Vercel needed).
+ * Stored in two objects so a details edit can never rewrite credentials:
+ * "owner/profile.json" { name, email?, updatedAt } and
+ * "owner/credentials.json" { passwordHash, sessionVersion, updatedAt }.
+ * A present but invalid object fails closed (only an ADMIN_RECOVERY=1 env login works).
+ * - Name and email: when email is set the owner may sign in with it or with "admin".
+ * - Password: once a dashboard password is set, ADMIN_PASSWORD stops working,
+ *   unless the env var ADMIN_RECOVERY=1 is set in Vercel (emergency recovery only).
+ *   Changing it bumps sessionVersion, which signs out other sessions.
+ *
+ * Server actions (src/app/admin/actions.ts), all owner-only, all return FormActionState:
+ * - updateUserDetailsAction(prev, formData{ id, name, email })
+ *     id may be BUILTIN_OWNER_ID or a stored user's id. Email must be valid and
+ *     unique across stored users and the owner profile. For BUILTIN_OWNER_ID the
+ *     email is optional (empty clears it; "admin" login always remains).
+ * - changeOwnPasswordAction(prev, formData{ current, next, confirm }) (existing field names)
+ *     now also works for the built-in owner (current = dashboard password if set, else ADMIN_PASSWORD).
+ * - resetUserPasswordAction(prev, formData{ id, password }) is unchanged and still
+ *   refuses BUILTIN_OWNER_ID: the owner changes their own password with current-password proof.
+ */
+export const OWNER_PROFILE_PATH = "owner/profile.json";
 
 /** Result shape for form actions used with useActionState. */
 export type FormActionState =

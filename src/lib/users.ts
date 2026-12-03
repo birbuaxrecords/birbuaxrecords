@@ -1,6 +1,7 @@
 import "server-only";
 
 import {
+  createHash,
   randomBytes,
   randomUUID,
   scrypt as scryptCb,
@@ -17,6 +18,16 @@ import {
   type AdminUser,
 } from "@/lib/admin-types";
 import { deleteObjects, getJson, listObjects, putJson } from "@/lib/storage";
+import {
+  OWNER_DEFAULT_NAME,
+  OwnerDataInvalidError,
+  readOwnerCredentials,
+  readOwnerProfile,
+  writeOwnerCredentials,
+  writeOwnerProfile,
+  type OwnerCredentials,
+  type OwnerState,
+} from "@/lib/owner-profile";
 import { isValidEmail } from "@/lib/submissions";
 
 // ---------------------------------------------------------------------------
@@ -129,16 +140,8 @@ const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const PATH_RE =
   /^users\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.json$/;
-const NAME_MAX = 80;
+export const NAME_MAX = 80;
 
-const BUILTIN_OWNER: AdminUser = {
-  id: BUILTIN_OWNER_ID,
-  name: "Owner",
-  email: BUILTIN_OWNER_LOGIN,
-  role: "owner",
-  createdAt: new Date(0).toISOString(),
-  builtin: true,
-};
 
 export function isValidUserId(id: unknown): id is string {
   return typeof id === "string" && UUID_RE.test(id);
@@ -148,8 +151,22 @@ export function isAdminRole(role: unknown): role is AdminRole {
   return typeof role === "string" && (ADMIN_ROLES as readonly string[]).includes(role);
 }
 
-export function builtinOwner(): AdminUser {
-  return { ...BUILTIN_OWNER };
+/** The built-in owner row: name and email come from the owner profile when set. */
+export async function builtinOwner(): Promise<AdminUser> {
+  // Display only: an invalid profile shows the defaults (login is disabled
+  // separately, see auth.ts) instead of breaking the whole user list.
+  const profile = await readOwnerProfile().catch((err) => {
+    if (err instanceof OwnerDataInvalidError) return null;
+    throw err;
+  });
+  return {
+    id: BUILTIN_OWNER_ID,
+    name: profile?.name ?? OWNER_DEFAULT_NAME,
+    email: profile?.email ?? BUILTIN_OWNER_LOGIN,
+    role: "owner",
+    createdAt: new Date(0).toISOString(),
+    builtin: true,
+  };
 }
 
 function pathFor(id: string): string {
@@ -244,7 +261,7 @@ export async function listUsers(): Promise<AdminUser[]> {
   stored.sort((a, b) =>
     a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : a.id < b.id ? -1 : 1,
   );
-  return [builtinOwner(), ...stored];
+  return [await builtinOwner(), ...stored];
 }
 
 export async function getUser(id: string): Promise<AdminUser | null> {
@@ -281,6 +298,9 @@ export async function createUser(input: {
   if (await findStoredUserForAuth(email)) {
     return fail("email", "A user with this email already exists.");
   }
+  if (await isOwnerEmail(email)) {
+    return fail("email", "A user with this email already exists.");
+  }
   const user: StoredUser = {
     id: randomUUID(),
     name,
@@ -292,6 +312,157 @@ export async function createUser(input: {
   };
   await putJson(pathFor(user.id), user, { overwrite: false });
   return { ok: true, value: toPublic(user) };
+}
+
+async function isOwnerEmail(email: string): Promise<boolean> {
+  const p = await readOwnerProfile();
+  return !!p?.email && p.email === email;
+}
+
+function checkName(raw: unknown): { name: string } | { error: ReturnType<typeof fail> } {
+  const name = typeof raw === "string" ? raw.trim() : "";
+  if (name.length < 1 || name.length > NAME_MAX) {
+    return { error: fail("name", `Name must be 1 to ${NAME_MAX} characters.`) };
+  }
+  return { name };
+}
+
+const OWNER_DATA_DAMAGED =
+  "The owner data in storage is damaged. Sign in with the recovery password to repair it.";
+
+/**
+ * Edit name and email of a stored user or the built-in owner profile. Email must
+ * be unique across stored users and the owner profile, excluding the record
+ * being edited. Stored user sessions are keyed by id, sessionVersion and
+ * password hash, so an email change needs no session bump. The built-in owner
+ * edit writes only owner/profile.json, never credentials. Uniqueness is a
+ * scan-then-write check; for stored users the record is read and written back
+ * to back after the scan so a concurrent role change or password reset is not
+ * rolled back for longer than one storage round trip.
+ */
+export async function updateUserDetails(
+  id: string,
+  input: { name: string; email: string },
+): Promise<UserResult<AdminUser>> {
+  const n = checkName(input.name);
+  if ("error" in n) return n.error;
+  const name = n.name;
+  const email = typeof input.email === "string" ? normalizeEmail(input.email) : "";
+
+  if (id === BUILTIN_OWNER_ID) {
+    // "admin" is the display value when no email is set: treat it as clearing.
+    const ownerEmail = email === BUILTIN_OWNER_LOGIN ? "" : email;
+    if (ownerEmail && !isValidEmail(ownerEmail)) {
+      return fail("email", "Enter a valid email address.");
+    }
+    if (ownerEmail && (await findStoredUserForAuth(ownerEmail))) {
+      return fail("email", "A user with this email already exists.");
+    }
+    try {
+      await readOwnerProfile();
+    } catch (err) {
+      // Overwriting an invalid profile is the repair path. Only the built-in
+      // owner may call this (the action checks auth.user.builtin), and while the
+      // profile is invalid the only built-in session accepted is a recovery one.
+      if (!(err instanceof OwnerDataInvalidError)) throw err;
+      console.error("SECURITY: repairing invalid owner profile from a recovery session");
+    }
+    await writeOwnerProfile({
+      name,
+      ...(ownerEmail ? { email: ownerEmail } : {}),
+      updatedAt: new Date().toISOString(),
+    });
+    return { ok: true, value: await builtinOwner() };
+  }
+
+  if (!isValidUserId(id)) return { ok: false, error: "User not found." };
+  if (email === BUILTIN_OWNER_LOGIN || !isValidEmail(email)) {
+    return fail("email", "Enter a valid email address.");
+  }
+  // Scan first (slow), then read and write immediately.
+  const clash = (await allStored()).find((x) => x.email === email && x.id !== id);
+  let ownerClash: boolean;
+  try {
+    ownerClash = await isOwnerEmail(email);
+  } catch (err) {
+    if (err instanceof OwnerDataInvalidError) return { ok: false, error: OWNER_DATA_DAMAGED };
+    throw err;
+  }
+  if (clash || ownerClash) return fail("email", "A user with this email already exists.");
+  const u = await readStored(id);
+  if (!u) return { ok: false, error: "User not found." };
+  const next: StoredUser = { ...u, name, email };
+  await putJson(pathFor(id), next, { overwrite: true });
+  return { ok: true, value: toPublic(next) };
+}
+
+function envPasswordMatches(password: string): boolean {
+  const expected = process.env.ADMIN_PASSWORD;
+  if (!expected) return false;
+  return timingSafeEqual(
+    createHash("sha256").update(password).digest(),
+    createHash("sha256").update(expected).digest(),
+  );
+}
+
+/**
+ * Check the built-in owner password against the owner state.
+ * - Any owner object present but invalid: only ADMIN_PASSWORD under ADMIN_RECOVERY=1.
+ * - Dashboard password set: that password, plus ADMIN_PASSWORD under ADMIN_RECOVERY=1.
+ * - Otherwise: ADMIN_PASSWORD.
+ * recovery is true when the env password was accepted under ADMIN_RECOVERY=1.
+ * Every path costs one scrypt, so timing does not reveal the state.
+ */
+export async function verifyOwnerPassword(
+  password: string,
+  state: OwnerState,
+): Promise<{ ok: boolean; recovery: boolean }> {
+  const recoveryOn = process.env.ADMIN_RECOVERY === "1";
+  const envOk = envPasswordMatches(password);
+  if (state.invalid.profile || state.invalid.credentials) {
+    await verifyDummyPassword(password);
+    return recoveryOn && envOk ? { ok: true, recovery: true } : { ok: false, recovery: false };
+  }
+  if (state.credentials) {
+    if (await verifyPasswordHash(password, state.credentials.passwordHash)) {
+      return { ok: true, recovery: false };
+    }
+    return recoveryOn && envOk ? { ok: true, recovery: true } : { ok: false, recovery: false };
+  }
+  await verifyDummyPassword(password);
+  return { ok: envOk, recovery: false };
+}
+
+/**
+ * Set the owner dashboard password and bump sessionVersion (signs out other
+ * sessions, including recovery ones). Writes only owner/credentials.json.
+ * Refuses to overwrite invalid credentials unless a recovery session asks; in
+ * that case sessionVersion becomes the current time so it can never equal an
+ * epoch an old session was issued for.
+ */
+export async function setOwnerPassword(
+  password: string,
+  opts: { recovery: boolean },
+): Promise<UserResult<OwnerCredentials>> {
+  const pwError = checkPassword(password);
+  if (pwError) return fail("password", pwError);
+  const passwordHash = await hashPassword(password);
+  let sessionVersion: number;
+  try {
+    const current = await readOwnerCredentials();
+    sessionVersion = (current?.sessionVersion ?? 0) + 1;
+  } catch (err) {
+    if (!(err instanceof OwnerDataInvalidError)) throw err;
+    if (!opts.recovery) return { ok: false, error: OWNER_DATA_DAMAGED };
+    sessionVersion = Date.now();
+  }
+  const next: OwnerCredentials = {
+    passwordHash,
+    sessionVersion,
+    updatedAt: new Date().toISOString(),
+  };
+  await writeOwnerCredentials(next);
+  return { ok: true, value: next };
 }
 
 export async function updateUserRole(
@@ -315,15 +486,18 @@ export async function setUserPassword(
   password: string,
 ): Promise<UserResult<null>> {
   if (id === BUILTIN_OWNER_ID) {
-    return { ok: false, error: "The built-in owner password is set in the environment." };
+    return { ok: false, error: "Change your own password on the Account page." };
   }
   const pwError = checkPassword(password);
   if (pwError) return fail("password", pwError);
+  // Hash first (slow), then read and write back to back to keep the
+  // read-modify-write window as short as possible.
+  const passwordHash = await hashPassword(password);
   const u = await readStored(id);
   if (!u) return { ok: false, error: "User not found." };
   const next: StoredUser = {
     ...u,
-    passwordHash: await hashPassword(password),
+    passwordHash,
     sessionVersion: u.sessionVersion + 1,
   };
   await putJson(pathFor(id), next, { overwrite: true });

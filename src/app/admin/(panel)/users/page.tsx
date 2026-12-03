@@ -6,6 +6,7 @@ import {
 } from "@/components/admin/parts";
 import { CreateUserForm, UserActions } from "@/components/admin/UserForms";
 import { formatDate, panelClass } from "@/components/admin/ui";
+import { BUILTIN_OWNER_LOGIN } from "@/lib/admin-types";
 import { requireOwner } from "@/lib/auth";
 import { listUsers } from "@/lib/users";
 
@@ -68,7 +69,9 @@ async function Users() {
                   </div>
                   <p className="min-w-0 break-all text-sm text-ink-muted">
                     <span className="sr-only">Email: </span>
-                    {u.builtin ? "Sign in with admin" : u.email}
+                    {!u.email || u.email === BUILTIN_OWNER_LOGIN
+                      ? "Sign in with admin"
+                      : u.email}
                   </p>
                   <p className="text-sm capitalize">
                     <span className="sr-only">Role: </span>
