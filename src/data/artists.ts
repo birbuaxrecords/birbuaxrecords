@@ -23,7 +23,7 @@ export const featuredArtists = [
     // The still carries a baked-in title strip, so it is scaled up and anchored
     // to the top to keep only the scene.
     imgClass: "object-cover origin-[50%_12%] scale-[1.5]",
-    release: "Shir Bila",
+    release: "Shir Bela",
     amharic: "ሽር ብላ",
     meta: "New signal, 2026",
     images: [
@@ -49,7 +49,7 @@ export const featuredArtists = [
       },
       {
         src: "/images/solomon-shir-bila.jpg",
-        alt: "Still from the Shir Bila music video",
+        alt: "Still from the Shir Bela music video",
         className: "object-cover origin-[50%_12%] scale-[1.5]",
       },
     ] satisfies ArtistImage[],

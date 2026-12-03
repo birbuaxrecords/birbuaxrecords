@@ -36,7 +36,7 @@ export function SisterCompany() {
             aria-labelledby="sister-company-cta"
             className="group grid overflow-hidden rounded-xl border border-white/15 bg-bg-elevated transition hover:border-white/35 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white md:grid-cols-[1.15fr_1fr]"
           >
-            {/* Still from the Birbaux video Shir Bila (production credit not yet confirmed, so no caption) */}
+            {/* Still from the Birbaux video Shir Bela (production credit not yet confirmed, so no caption) */}
             <span className="relative block aspect-[16/10] overflow-hidden md:aspect-auto md:min-h-[420px]">
               <Image
                 src="/images/solomon-shir-bila.jpg"

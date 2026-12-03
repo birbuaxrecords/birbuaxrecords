@@ -50,7 +50,7 @@ export const youtubeChannel = {
 export const youtubeVideos = [
   {
     id: "EsSzsbP_a30",
-    title: "Shir Bila",
+    title: "Shir Bela",
     amharic: "ሽር ብላ",
     artist: "Solomon Tigabe",
     tag: "New signal",

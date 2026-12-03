@@ -18,7 +18,7 @@ export const VAULT_TRACK = {
   ...frequencies[2],
   /** The theme file is a Solomon Tigabe cut, not the Aschalew live cut it was spread from. */
   artist: "Solomon Tigabe",
-  title: "Shir Bila",
+  title: "Shir Bela",
   audio: "/audio/birbaux-theme.m4a",
   /** Fallback for browsers without AAC (e.g. some Chromium/Linux builds). */
   audioFallback: "/audio/birbaux-theme.mp3",
